@@ -14,9 +14,9 @@ final class SpeechSpikePage extends StatefulWidget {
 }
 
 final class _SpeechSpikePageState extends State<SpeechSpikePage> {
-  static const _koreanText = '안녕하세요. Markdown Voice 음성 재생 테스트입니다.';
+  static const _koreanText = '안녕하세요. MarkSpeak 음성 재생 테스트입니다.';
   static const _englishText =
-      'Hello. This is the Markdown Voice speech playback test.';
+      'Hello. This is the MarkSpeak speech playback test.';
 
   final _eventLog = <String>[];
   StreamSubscription<SpeechEngineEvent>? _eventSubscription;
@@ -139,7 +139,7 @@ final class _SpeechSpikePageState extends State<SpeechSpikePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Markdown Voice')),
+      appBar: AppBar(title: const Text('MarkSpeak')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),

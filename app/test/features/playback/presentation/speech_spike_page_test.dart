@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:markdown_voice/app/app.dart';
 import 'package:markdown_voice/features/playback/domain/speech_engine.dart';
+import 'package:markdown_voice/features/playback/presentation/speech_spike_page.dart';
 
 import '../../../support/fake_speech_engine.dart';
 
@@ -10,7 +10,9 @@ void main() {
     tester,
   ) async {
     final engine = FakeSpeechEngine();
-    await tester.pumpWidget(MarkdownVoiceApp(speechEngine: engine));
+    await tester.pumpWidget(
+      MaterialApp(home: SpeechSpikePage(speechEngine: engine)),
+    );
 
     await tester.tap(find.byKey(const Key('play-korean')));
     await tester.pump();
@@ -34,7 +36,9 @@ void main() {
 
   testWidgets('plays English and exposes a stop control', (tester) async {
     final engine = FakeSpeechEngine();
-    await tester.pumpWidget(MarkdownVoiceApp(speechEngine: engine));
+    await tester.pumpWidget(
+      MaterialApp(home: SpeechSpikePage(speechEngine: engine)),
+    );
 
     await tester.tap(find.byKey(const Key('play-english')));
     await tester.pump();

@@ -3,7 +3,7 @@
 `CLAUDE.md`가 `AGENTS.md`를 가져오므로 별도의 규칙을 복사할 필요가 없다. 아래 내용을 Claude Code 첫 프롬프트로 붙여 넣는다.
 
 ```text
-CLAUDE.md, AGENTS.md, docs/01~06을 읽고 Markdown Voice 개발을 시작해줘.
+CLAUDE.md, AGENTS.md, docs/01~06을 읽고 MarkSpeak 개발을 시작해줘.
 
 이번 세션에서는 docs/05-implementation-plan.md의 Milestone 0과 Milestone 1을 실제로 완료해. 설계 제안에서 멈추지 말고 코드, fixture, 테스트, 검증까지 진행해.
 

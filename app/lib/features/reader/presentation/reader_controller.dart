@@ -1,0 +1,232 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../providers.dart';
+import '../../playback/application/playback_session.dart';
+import '../../playback/domain/playback_progress.dart';
+import '../../playback/domain/playback_state.dart';
+import '../../playback/domain/speech_engine.dart';
+import '../../settings/domain/reader_preferences.dart';
+import '../domain/speech_segment.dart';
+import 'reader_view_state.dart';
+
+final readerControllerProvider = AsyncNotifierProvider.autoDispose
+    .family<ReaderController, ReaderViewState, String>(ReaderController.new);
+
+final class ReaderController extends AsyncNotifier<ReaderViewState> {
+  ReaderController(this.documentId);
+
+  final String documentId;
+  PlaybackSession? _session;
+  StreamSubscription<PlaybackState>? _stateSubscription;
+
+  @override
+  Future<ReaderViewState> build() async {
+    ref.onDispose(() => unawaited(_disposeSession()));
+
+    final repository = await ref.read(documentRepositoryProvider.future);
+    final openedDocument = await repository.openDocument(documentId);
+    var preferences = await ref.read(readerPreferencesStoreProvider).load();
+    final segments = await _compile(
+      openedDocument.markdown,
+      preferences.codeBlockPolicy,
+    );
+
+    if (!ref.mounted) {
+      throw StateError('reader_disposed');
+    }
+
+    final engine = ref.read(speechEngineFactoryProvider)();
+    final session = PlaybackSession(engine: engine, progressStore: repository);
+    _session = session;
+
+    var voicesLoadFailed = false;
+    List<InstalledVoice> voices;
+    try {
+      voices = await engine.getInstalledVoices();
+      voices = List.of(voices)
+        ..sort((left, right) {
+          final localeComparison = left.locale.compareTo(right.locale);
+          return localeComparison != 0
+              ? localeComparison
+              : left.name.compareTo(right.name);
+        });
+    } catch (_) {
+      voices = const [];
+      voicesLoadFailed = true;
+    }
+
+    await session.open(
+      documentId: documentId,
+      segments: segments,
+      voiceConfiguration: preferences.toVoiceConfiguration(),
+      initialSegmentIndex: _initialSegmentIndex(
+        openedDocument.progress,
+        segments.length,
+      ),
+    );
+
+    String? settingsErrorCode;
+    if (session.state.voiceFallbackApplied) {
+      preferences = preferences.copyWith(clearVoiceId: true);
+      try {
+        await ref.read(readerPreferencesStoreProvider).save(preferences);
+      } catch (_) {
+        settingsErrorCode = 'settings_save_failed';
+      }
+    }
+
+    _stateSubscription = session.states.listen(_onPlaybackState);
+    return ReaderViewState(
+      openedDocument: openedDocument,
+      segments: segments,
+      playback: session.state,
+      preferences: preferences,
+      voices: List.unmodifiable(voices),
+      voicesLoadFailed: voicesLoadFailed,
+      settingsErrorCode: settingsErrorCode,
+    );
+  }
+
+  Future<void> playOrPause() async {
+    final session = _session;
+    if (session == null) {
+      return;
+    }
+    switch (session.state.status) {
+      case PlaybackStatus.playing:
+        await session.pause();
+      case PlaybackStatus.paused:
+        await session.resume();
+      case PlaybackStatus.ready:
+      case PlaybackStatus.completed:
+      case PlaybackStatus.error:
+        await session.play();
+      case PlaybackStatus.idle:
+      case PlaybackStatus.loading:
+        return;
+    }
+  }
+
+  Future<void> stop() async => _session?.stop();
+
+  Future<void> next() async => _session?.next();
+
+  Future<void> previous() async => _session?.previous();
+
+  Future<bool> applyPreferences(ReaderPreferences nextPreferences) async {
+    final current = state.value;
+    final session = _session;
+    if (current == null || session == null || current.isApplyingSettings) {
+      return false;
+    }
+
+    state = AsyncData(
+      current.copyWith(isApplyingSettings: true, settingsErrorCode: null),
+    );
+
+    List<SpeechSegment> segments;
+    try {
+      segments =
+          nextPreferences.codeBlockPolicy == current.preferences.codeBlockPolicy
+          ? current.segments
+          : await _compile(
+              current.openedDocument.markdown,
+              nextPreferences.codeBlockPolicy,
+            );
+    } catch (_) {
+      state = AsyncData(
+        current.copyWith(
+          isApplyingSettings: false,
+          settingsErrorCode: 'document_compile_failed',
+        ),
+      );
+      return false;
+    }
+
+    final initialSegmentIndex = segments.isEmpty
+        ? 0
+        : math.min(current.playback.segmentIndex, segments.length - 1);
+    await session.open(
+      documentId: documentId,
+      segments: segments,
+      voiceConfiguration: nextPreferences.toVoiceConfiguration(),
+      initialSegmentIndex: initialSegmentIndex,
+    );
+
+    if (session.state.status == PlaybackStatus.error) {
+      state = AsyncData(
+        current.copyWith(
+          segments: segments,
+          playback: session.state,
+          isApplyingSettings: false,
+          settingsErrorCode: session.state.errorCode,
+        ),
+      );
+      return false;
+    }
+
+    var effectivePreferences = nextPreferences;
+    if (session.state.voiceFallbackApplied) {
+      effectivePreferences = nextPreferences.copyWith(clearVoiceId: true);
+    }
+
+    String? settingsErrorCode;
+    try {
+      await ref.read(readerPreferencesStoreProvider).save(effectivePreferences);
+    } catch (_) {
+      settingsErrorCode = 'settings_save_failed';
+    }
+
+    state = AsyncData(
+      current.copyWith(
+        segments: segments,
+        playback: session.state,
+        preferences: effectivePreferences,
+        isApplyingSettings: false,
+        settingsErrorCode: settingsErrorCode,
+      ),
+    );
+    return settingsErrorCode == null;
+  }
+
+  Future<List<SpeechSegment>> _compile(
+    String markdown,
+    CodeBlockPolicy codeBlockPolicy,
+  ) {
+    return ref
+        .read(markdownSpeechCompilerProvider)
+        .compile(
+          markdown,
+          SpeechCompilationOptions(codeBlockPolicy: codeBlockPolicy),
+        );
+  }
+
+  void _onPlaybackState(PlaybackState playback) {
+    final current = state.value;
+    if (current == null) {
+      return;
+    }
+    state = AsyncData(current.copyWith(playback: playback));
+  }
+
+  Future<void> _disposeSession() async {
+    await _stateSubscription?.cancel();
+    _stateSubscription = null;
+    final session = _session;
+    _session = null;
+    await session?.dispose();
+  }
+
+  static int _initialSegmentIndex(
+    PlaybackProgress? progress,
+    int segmentCount,
+  ) {
+    if (progress == null || progress.completed || segmentCount == 0) {
+      return 0;
+    }
+    return math.min(progress.segmentIndex, segmentCount - 1);
+  }
+}

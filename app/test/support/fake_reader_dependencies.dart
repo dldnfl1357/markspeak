@@ -1,0 +1,46 @@
+import 'package:markdown_voice/features/documents/application/import_document.dart';
+import 'package:markdown_voice/features/documents/domain/document_import_source.dart';
+import 'package:markdown_voice/features/settings/domain/reader_preferences.dart';
+
+final class QueueDocumentPicker implements DocumentPicker {
+  QueueDocumentPicker([List<DocumentImportSource?> sources = const []])
+    : _sources = List.of(sources);
+
+  final List<DocumentImportSource?> _sources;
+  int calls = 0;
+
+  @override
+  Future<DocumentImportSource?> pickMarkdownDocument() async {
+    calls++;
+    if (_sources.isEmpty) {
+      return null;
+    }
+    return _sources.removeAt(0);
+  }
+}
+
+final class MemoryReaderPreferencesStore implements ReaderPreferencesStore {
+  MemoryReaderPreferencesStore([this.preferences = ReaderPreferences.defaults]);
+
+  ReaderPreferences preferences;
+  Object? loadError;
+  Object? saveError;
+  int saveCalls = 0;
+
+  @override
+  Future<ReaderPreferences> load() async {
+    if (loadError case final error?) {
+      throw error;
+    }
+    return preferences;
+  }
+
+  @override
+  Future<void> save(ReaderPreferences value) async {
+    saveCalls++;
+    if (saveError case final error?) {
+      throw error;
+    }
+    preferences = value;
+  }
+}

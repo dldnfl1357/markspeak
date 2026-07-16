@@ -3,7 +3,7 @@
 아래 내용을 Codex CLI의 첫 프롬프트로 붙여 넣는다.
 
 ```text
-이 저장소의 AGENTS.md와 docs/01~06 문서를 모두 읽고 Markdown Voice 개발을 시작해줘.
+이 저장소의 AGENTS.md와 docs/01~06 문서를 모두 읽고 MarkSpeak 개발을 시작해줘.
 
 이번 작업 범위는 docs/05-implementation-plan.md의 Milestone 0과 Milestone 1이다. 계획만 제시하지 말고 실제 코드와 테스트까지 구현해라.
 

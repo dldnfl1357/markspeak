@@ -1,30 +1,43 @@
 import 'package:flutter/material.dart';
 
-import '../features/playback/domain/speech_engine.dart';
-import '../features/playback/presentation/speech_spike_page.dart';
+import '../features/documents/presentation/document_list_page.dart';
 
 final class MarkdownVoiceApp extends StatelessWidget {
-  const MarkdownVoiceApp({required this.speechEngine, super.key});
-
-  final SpeechEngine speechEngine;
+  const MarkdownVoiceApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Markdown Voice',
+      title: 'MarkSpeak',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4056A1)),
-        useMaterial3: true,
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
+      themeMode: ThemeMode.system,
+      home: const DocumentListPage(),
+    );
+  }
+
+  static ThemeData _theme(Brightness brightness) {
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF4056A1),
+      brightness: brightness,
+    );
+    return ThemeData(
+      colorScheme: colorScheme,
+      useMaterial3: true,
+      visualDensity: VisualDensity.standard,
+      appBarTheme: AppBarTheme(
+        centerTitle: false,
+        backgroundColor: colorScheme.surface,
+        foregroundColor: colorScheme.onSurface,
       ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF8EA2FF),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
+      cardTheme: CardThemeData(
+        margin: EdgeInsets.zero,
+        color: colorScheme.surfaceContainerLow,
       ),
-      home: SpeechSpikePage(speechEngine: speechEngine),
+      inputDecorationTheme: const InputDecorationTheme(
+        alignLabelWithHint: true,
+      ),
     );
   }
 }

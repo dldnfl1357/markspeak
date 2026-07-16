@@ -1,10 +1,12 @@
-# Markdown Voice app
+# MarkSpeak app
 
-Markdown를 AST로 해석해 발화 세그먼트로 만들고, Android/iOS 내장 TTS로 재생하는 오프라인 우선 Flutter 앱이다. 현재 구현 범위는 TTS 기술 spike, Markdown compiler, 직렬화된 playback state machine, 문서 가져오기와 SQLite 저장소다.
+Markdown를 AST로 해석해 발화 세그먼트로 만들고, Android/iOS 내장 TTS로 재생하는 오프라인 우선 Flutter 앱이다. 현재 구현 범위는 TTS 기술 spike, Markdown compiler, 직렬화된 playback state machine, 문서 가져오기와 SQLite 저장소, 문서 라이브러리와 reader UI다.
 
 `PlaybackSession`만 재생 queue와 상태 전이를 소유한다. 엔진 명령과 callback은 하나의 직렬 실행 queue를 통과하며, app-owned utterance ID가 유지되는 callback은 generation으로 이전 세션과 분리한다. 다만 `flutter_tts` callback 자체에는 native utterance ID가 없어 stop 뒤 플랫폼의 늦은 callback이 새 발화에 귀속될 가능성은 실제 기기 검증 전까지 남아 있다. `LocalDocumentRepository`가 `PlaybackProgressStore`를 구현하므로 세그먼트 완료 위치는 SQLite에 즉시 저장할 수 있다.
 
 문서는 최대 5 MiB까지 허용하고 `.md`와 `.markdown`만 가져온다. byte stream을 엄격한 UTF-8로 해석하고 NUL을 차단한 뒤 SHA-256으로 중복을 판정한다. 앱 내부 파일을 먼저 atomic rename으로 확정하고 metadata transaction이 실패하면 파일을 롤백한다. 삭제가 중단되어 `.trash` 파일이 남으면 다음 저장소 시작 때 SQLite 상태를 기준으로 원복하거나 삭제를 마무리한다. 같은 hash는 기존 문서를 열고, 같은 이름이라도 내용이 다르면 별도 UUID로 보관한다.
+
+Riverpod provider가 저장소·파일 선택기·compiler·TTS factory·설정 저장소를 주입한다. 문서 목록은 최근 순서, 가져온 시각, 크기와 이어 들을 위치를 보여 준다. reader는 GitHub Flavored Markdown을 표시하지만 링크를 자동 실행하지 않고, 이미지 URI를 로드하지 않은 채 대체 텍스트만 표시한다. 하단 player bar는 현재 세그먼트, 전체 진행률, 재생 상태와 일치하는 버튼 label을 제공한다. 음성/locale, 속도, 음높이, 코드 블록 정책은 기기 로컬 설정에 저장한다.
 
 ## 의존성 결정
 
@@ -16,11 +18,14 @@ Markdown를 AST로 해석해 발화 세그먼트로 만들고, Android/iOS 내�
 - `path_provider`와 `path`: Flutter/Dart 팀의 BSD-3-Clause 경로 도구다. 앱 전용 support directory와 안전한 상대 경로를 사용한다.
 - `sqflite`: BSD-2-Clause SQLite plugin이다. schema version 2, foreign key cascade, transaction, 최근 문서 정렬과 진행 위치를 담당한다.
 - `uuid`: MIT 라이선스의 RFC 4122/9562 구현이며 충돌하지 않는 내부 문서명을 만든다.
+- `flutter_riverpod`: MIT 라이선스 상태 관리/DI 도구다. 비동기 loading/error 상태와 테스트 provider override에 사용한다.
+- `flutter_markdown_plus`: BSD-3-Clause Markdown renderer다. 링크 callback을 등록하지 않고 image builder를 대체해 reader가 네트워크를 자동 사용하지 않게 한다.
+- `shared_preferences`: Flutter 팀의 BSD-3-Clause scalar 설정 저장소다. 음성·속도·코드 정책처럼 재생에 중요하지만 문서 원문이 아닌 값만 보관한다.
 - `sqflite_common_ffi`: BSD-2-Clause 개발 의존성으로, 실제 SQLite migration을 Flutter unit test에서 실행한다. 앱 binary에는 포함하지 않는다.
 
 이 의존성들은 앱에 인증, 광고, 분석, 네트워크 전송 기능을 추가하지 않는다.
 
-현재 Flutter 3.44.6의 Android와 iOS Simulator 빌드는 성공한다. `file_picker` 11.0.2는 이 SDK의 AGP 9 호환 모드에서 Kotlin source가 컴파일되지 않아 채택하지 않았고, Flutter 3.44 built-in Kotlin 지원을 명시한 `file_selector`로 교체했다. `flutter_tts` 4.2.5는 Android에서 자체 Kotlin Gradle Plugin을 적용하고 iOS에서 Swift Package Manager를 지원하지 않는다는 향후 호환성 경고가 남아 있다.
+현재 Flutter 3.44.6의 Android와 iOS Simulator 빌드는 성공한다. iPhone Simulator에서 light/dark 전환과 접근성 큰 글자 레이아웃을 확인했다. `file_picker` 11.0.2는 이 SDK의 AGP 9 호환 모드에서 Kotlin source가 컴파일되지 않아 채택하지 않았고, Flutter 3.44 built-in Kotlin 지원을 명시한 `file_selector`로 교체했다. `flutter_tts` 4.2.5는 Android에서 자체 Kotlin Gradle Plugin을 적용하고 iOS에서 Swift Package Manager를 지원하지 않는다는 향후 호환성 경고가 남아 있다.
 
 ## 실제 기기에서 남은 TTS 검증
 

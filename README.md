@@ -1,4 +1,4 @@
-# Markdown Voice 개발 가이드
+# MarkSpeak 개발 가이드
 
 Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS 앱을 만들기 위한 실행 문서 세트다. 기본 구현은 Flutter 단일 코드베이스이며, 서버·회원가입·외부 음성 API 없이 동작하는 경량 앱을 목표로 한다.
 
@@ -19,9 +19,10 @@ Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS �
 ## 현재 개발 상태
 
 - Flutter 3.44.6 / Dart 3.12.2로 `app/` 프로젝트를 초기화했다.
-- Milestone 0의 온디바이스 TTS spike, Milestone 1의 AST 기반 발화 컴파일러, Milestone 2의 `PlaybackSession`, Milestone 3의 문서 가져오기·SQLite 저장소가 들어 있다.
+- Milestone 0의 온디바이스 TTS spike, Milestone 1의 AST 기반 발화 컴파일러, Milestone 2의 `PlaybackSession`, Milestone 3의 문서 가져오기·SQLite 저장소, Milestone 4의 문서 라이브러리·리더 UI가 들어 있다.
 - 재생 상태 머신은 중복 play 직렬화, pause/resume, 이전/다음 이동, 문서 전환 generation 보호, 1회 오류 재시도, 세그먼트 완료 진행 저장, locale 기본 음성 폴백을 처리한다.
 - 문서 저장소는 최대 5 MiB, 엄격한 UTF-8과 NUL 검증, SHA-256 중복 판정, 원자적 내부 복사, 최근 정렬, 진행 복원, 외부 원본과 분리된 삭제 및 중단된 삭제 복구를 처리한다.
+- 앱 화면은 파일 가져오기·empty/loading/error 상태, 최근 문서와 진행 위치, Markdown 미리보기, 재생 바, 음성·속도·코드 설정, 시스템 다크 모드와 큰 글자 접근성을 제공한다.
 - Android applicationId와 iOS Bundle ID는 `com.woori.markspeak`로 확정했다.
 - Android Kotlin namespace와 iOS test bundle ID도 같은 식별자 계층으로 통일했다.
 - GitHub 저장소와 Actions 계정은 `dldnfl1357`을 사용한다.
@@ -57,7 +58,7 @@ AI 코딩 도구용 파일:
 이 문서 폴더 자체를 새 Git 저장소로 사용하고 Flutter 앱은 `app/` 아래에 생성한다. 문서를 보존하면서 초기화하기 위한 구조다.
 
 ```text
-markdown-voice/
+markspeak/
 ├── AGENTS.md
 ├── CLAUDE.md
 ├── README.md
@@ -102,7 +103,7 @@ Claude Code는 `CLAUDE.md`를 읽고, 그 파일에서 `AGENTS.md`를 가져온�
 
 | 항목 | 예시 | 비고 |
 | --- | --- | --- |
-| 앱 표시 이름 | Markdown Voice | 나중에 변경 가능 |
+| 앱 표시 이름 | MarkSpeak | Android/iOS와 앱 UI에 동일하게 적용 |
 | Flutter 프로젝트명 | `markdown_voice` | snake_case |
 | Android applicationId | `com.woori.markspeak` | 출시 후 변경 불가에 가깝다 |
 | iOS Bundle ID | `com.woori.markspeak` | Apple Developer에 등록 |
