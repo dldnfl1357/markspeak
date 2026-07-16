@@ -1,0 +1,240 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../domain/document_failure.dart';
+
+typedef AtomicFileMove = Future<void> Function(File source, String destination);
+
+abstract interface class DocumentFileStore {
+  Future<void> writeAtomically(String relativePath, List<int> bytes);
+
+  Future<List<int>> read(String relativePath);
+
+  Future<bool> exists(String relativePath);
+
+  Future<List<StagedDocumentDeletion>> listStagedDeletions();
+
+  Future<StagedDocumentDeletion> stageDelete(String relativePath);
+
+  Future<void> commitDelete(StagedDocumentDeletion deletion);
+
+  Future<void> rollbackDelete(StagedDocumentDeletion deletion);
+}
+
+final class StagedDocumentDeletion {
+  const StagedDocumentDeletion({
+    required this.originalRelativePath,
+    required this.stagedRelativePath,
+    required this.fileExisted,
+  });
+
+  final String originalRelativePath;
+  final String stagedRelativePath;
+  final bool fileExisted;
+}
+
+final class IoDocumentFileStore implements DocumentFileStore {
+  factory IoDocumentFileStore({
+    required Directory rootDirectory,
+    AtomicFileMove? moveFile,
+  }) {
+    return IoDocumentFileStore._(rootDirectory, moveFile ?? _moveFile);
+  }
+
+  const IoDocumentFileStore._(this._rootDirectory, this._moveFileOperation);
+
+  final Directory _rootDirectory;
+  final AtomicFileMove _moveFileOperation;
+
+  static Future<IoDocumentFileStore> inApplicationSupportDirectory() async {
+    final directory = await getApplicationSupportDirectory();
+    return IoDocumentFileStore(rootDirectory: directory);
+  }
+
+  @override
+  Future<void> writeAtomically(String relativePath, List<int> bytes) async {
+    final destination = File(_resolve(relativePath));
+    final temporary = File('${destination.path}.part');
+    try {
+      await destination.parent.create(recursive: true);
+      if (await destination.exists() ||
+          await Directory(destination.path).exists()) {
+        throw const DocumentStorageFailure('file_collision');
+      }
+      if (await temporary.exists()) {
+        await temporary.delete();
+      }
+      await temporary.writeAsBytes(bytes, flush: true);
+      await _moveFileOperation(temporary, destination.path);
+    } on DocumentFailure {
+      await _deleteIfPresent(temporary);
+      rethrow;
+    } catch (_) {
+      await _deleteIfPresent(temporary);
+      throw const DocumentStorageFailure('file_write_failed');
+    }
+  }
+
+  @override
+  Future<List<int>> read(String relativePath) async {
+    try {
+      return await File(_resolve(relativePath)).readAsBytes();
+    } on DocumentFailure {
+      rethrow;
+    } catch (_) {
+      throw const DocumentStorageFailure('file_read_failed');
+    }
+  }
+
+  @override
+  Future<bool> exists(String relativePath) async {
+    try {
+      return File(_resolve(relativePath)).exists();
+    } on DocumentFailure {
+      rethrow;
+    } catch (_) {
+      throw const DocumentStorageFailure('file_check_failed');
+    }
+  }
+
+  @override
+  Future<List<StagedDocumentDeletion>> listStagedDeletions() async {
+    final trash = Directory(_resolve('.trash'));
+    try {
+      if (!await trash.exists()) {
+        return const [];
+      }
+      final deletions = <StagedDocumentDeletion>[];
+      await for (final entity in trash.list(followLinks: false)) {
+        if (entity is! File) {
+          continue;
+        }
+        final stagedName = p.basename(entity.path);
+        if (!stagedName.endsWith('.deleted')) {
+          continue;
+        }
+        final originalName = stagedName.substring(
+          0,
+          stagedName.length - '.deleted'.length,
+        );
+        if (originalName.isEmpty) {
+          continue;
+        }
+        deletions.add(
+          StagedDocumentDeletion(
+            originalRelativePath: p.posix.join('documents', originalName),
+            stagedRelativePath: p.posix.join('.trash', stagedName),
+            fileExisted: true,
+          ),
+        );
+      }
+      deletions.sort(
+        (left, right) =>
+            left.stagedRelativePath.compareTo(right.stagedRelativePath),
+      );
+      return List.unmodifiable(deletions);
+    } on DocumentFailure {
+      rethrow;
+    } catch (_) {
+      throw const DocumentStorageFailure('file_recovery_list_failed');
+    }
+  }
+
+  @override
+  Future<StagedDocumentDeletion> stageDelete(String relativePath) async {
+    final original = File(_resolve(relativePath));
+    final stagedRelativePath = p.posix.join(
+      '.trash',
+      '${p.posix.basename(relativePath)}.deleted',
+    );
+    final staged = File(_resolve(stagedRelativePath));
+    try {
+      if (!await original.exists()) {
+        return StagedDocumentDeletion(
+          originalRelativePath: relativePath,
+          stagedRelativePath: stagedRelativePath,
+          fileExisted: false,
+        );
+      }
+      await staged.parent.create(recursive: true);
+      await _deleteIfPresent(staged);
+      await original.rename(staged.path);
+      return StagedDocumentDeletion(
+        originalRelativePath: relativePath,
+        stagedRelativePath: stagedRelativePath,
+        fileExisted: true,
+      );
+    } on DocumentFailure {
+      rethrow;
+    } catch (_) {
+      throw const DocumentStorageFailure('file_delete_stage_failed');
+    }
+  }
+
+  @override
+  Future<void> commitDelete(StagedDocumentDeletion deletion) async {
+    if (!deletion.fileExisted) {
+      return;
+    }
+    try {
+      await _deleteIfPresent(File(_resolve(deletion.stagedRelativePath)));
+    } on DocumentFailure {
+      rethrow;
+    } catch (_) {
+      throw const DocumentStorageFailure('file_delete_commit_failed');
+    }
+  }
+
+  @override
+  Future<void> rollbackDelete(StagedDocumentDeletion deletion) async {
+    if (!deletion.fileExisted) {
+      return;
+    }
+    final original = File(_resolve(deletion.originalRelativePath));
+    final staged = File(_resolve(deletion.stagedRelativePath));
+    try {
+      if (!await staged.exists()) {
+        throw const DocumentStorageFailure('file_delete_rollback_missing');
+      }
+      if (await original.exists() || await Directory(original.path).exists()) {
+        throw const DocumentStorageFailure('file_delete_rollback_collision');
+      }
+      await original.parent.create(recursive: true);
+      await staged.rename(original.path);
+    } on DocumentFailure {
+      rethrow;
+    } catch (_) {
+      throw const DocumentStorageFailure('file_delete_rollback_failed');
+    }
+  }
+
+  String _resolve(String relativePath) {
+    final portablePath = relativePath.replaceAll('\\', '/');
+    final normalized = p.posix.normalize(portablePath);
+    if (normalized == '.' ||
+        normalized == '..' ||
+        p.posix.isAbsolute(normalized) ||
+        normalized.startsWith('../')) {
+      throw const DocumentStorageFailure('unsafe_local_path');
+    }
+
+    final root = p.absolute(_rootDirectory.path);
+    final candidate = p.joinAll([root, ...p.posix.split(normalized)]);
+    if (!p.isWithin(root, candidate)) {
+      throw const DocumentStorageFailure('unsafe_local_path');
+    }
+    return candidate;
+  }
+
+  static Future<void> _deleteIfPresent(File file) async {
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
+
+  static Future<void> _moveFile(File source, String destination) async {
+    await source.rename(destination);
+  }
+}

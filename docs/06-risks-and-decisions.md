@@ -1,0 +1,148 @@
+# 06. 리스크 및 의사결정 기록
+
+## ADR-001. Flutter 단일 코드베이스
+
+상태: 채택
+
+결정:
+
+- Flutter로 Android/iOS UI, Markdown 처리, 상태 관리를 공유한다.
+- TTS와 백그라운드처럼 OS 차이가 큰 기능은 platform adapter 뒤로 격리한다.
+
+이유:
+
+- 두 native 앱보다 초기 개발/QA 범위가 작다.
+- Markdown compiler와 상태 머신을 순수 Dart로 재사용할 수 있다.
+
+재검토 조건:
+
+- TTS/background 구현의 native 코드 비율이 지속적으로 커져 Flutter bridge가 더 복잡해질 때
+- iOS/Android UX가 완전히 다른 제품으로 갈라질 때
+
+## ADR-002. 온디바이스 TTS 우선
+
+상태: 채택
+
+결정:
+
+- 첫 출시에서 외부 TTS API를 사용하지 않는다.
+
+장점:
+
+- 서버, API 비용, 계정, 사용량 제한이 없다.
+- 문서가 외부로 전송되지 않는다.
+- 오프라인 사용이 가능하다.
+
+단점:
+
+- 기기/OS/설치 음성에 따라 품질이 다르다.
+- 세밀한 발음 제어와 음성 일관성이 낮다.
+
+재검토 조건:
+
+- 사용자가 고품질 음성에 실제로 지불 의사를 보일 때
+- 클라우드 처리에 대한 개인정보/비용/실패 폴백 설계가 준비됐을 때
+
+## ADR-003. Markdown AST 기반 발화
+
+상태: 채택
+
+결정:
+
+- regex로 기호를 제거하지 않고 AST를 의미 세그먼트로 변환한다.
+
+이유:
+
+- 중첩 목록, 링크, code fence, table, HTML을 일관되게 처리하기 위해서다.
+- 향후 현재 읽는 부분 하이라이트와 목차 이동에 source range를 재사용할 수 있다.
+
+## ADR-004. 원본 참조 대신 앱 내부 복사
+
+상태: 채택
+
+결정:
+
+- 사용자가 고른 파일을 앱 전용 저장소로 복사한다.
+
+이유:
+
+- document provider/iCloud/원본 이동으로 접근 권한이 사라지는 문제를 피한다.
+- 앱의 삭제 의미와 외부 원본 삭제를 분리한다.
+
+비용:
+
+- 저장 공간을 중복 사용한다.
+- 원본 변경이 자동 반영되지 않는다.
+
+후속 기능은 “다시 가져오기/새 버전으로 교체”로 제공하고, MVP에서 외부 파일 watch를 구현하지 않는다.
+
+## ADR-005. 완전한 백그라운드 재생은 1.1
+
+상태: 채택
+
+결정:
+
+- MVP는 포그라운드 동작을 보장한다.
+- 잠금 화면/백그라운드 연속 재생을 스토어 설명에 넣지 않는다.
+- `SpeechEngine` 계약으로 native background engine 교체 지점을 남긴다.
+
+이유:
+
+- plugin TTS가 OS lifecycle, audio focus, process termination에서 일관된 보장을 제공한다고 가정할 수 없다.
+- 잘못 구현한 background capability와 foreground service는 심사/배터리/UX 리스크가 크다.
+
+1.1 진입 조건:
+
+- Android foreground service/MediaSession prototype
+- iOS background audio prototype
+- 화면 잠금 30분, 전화/알람/Bluetooth interruption 테스트
+- 스토어 정책과 privacy 검토
+
+## ADR-006. 시스템 파일 선택기는 file_selector
+
+상태: 채택
+
+결정:
+
+- `DocumentPicker` 계약의 Android/iOS 구현으로 Flutter 팀의 `file_selector`를 사용한다.
+- Android에는 extension과 MIME type, iOS에는 UTI를 전달하고 가져온 `XFile`은 byte stream으로만 읽는다.
+
+이유:
+
+- Flutter 3.44.6 프로젝트는 AGP 9에서 legacy Kotlin 호환 모드를 사용한다.
+- 검토 당시 `file_picker` 11.0.2는 AGP 9만 보고 built-in Kotlin을 가정해 Android Kotlin source를 컴파일하지 않았고, generated registrant가 없는 class를 참조했다.
+- `file_selector_android` 0.5.2+7 이상은 Flutter 3.44/Dart 3.12와 built-in Kotlin 지원을 명시하며 같은 시스템 파일 선택 기능을 제공한다.
+
+재검토 조건:
+
+- 파일 선택기에서 공급자별 호환 문제가 실제 기기 검증으로 발견될 때
+- 현재 adapter 계약으로 제공할 수 없는 persistent URI 접근이 제품 요구사항이 될 때
+
+## 주요 리스크 표
+
+| 리스크 | 가능성 | 영향 | 대응 |
+| --- | --- | --- | --- |
+| TTS callback 순서/지원 차이 | 높음 | 높음 | adapter 정규화, generation ID, 실제 기기 test |
+| 긴 문서에서 UI 정지 | 중간 | 높음 | 크기 제한, segment streaming/isolate, 성능 fixture |
+| Markdown 발화가 부자연스러움 | 높음 | 중간 | AST 규칙과 fixture, 사용자 설정 최소 제공 |
+| iOS signing 실패 | 높음 | 중간 | 로컬 1회 성공 후 CI, match readonly, 버전 고정 |
+| Play service account 과권한 | 중간 | 높음 | 앱 단위 최소 권한, 결제 권한 금지, key 회전 |
+| store 정책 변경 | 중간 | 높음 | 출시 직전 공식 문서/Console 질문 재검토 |
+| plugin 유지보수 중단 | 중간 | 높음 | interface 격리, lockfile, 교체 spike 가능 구조 |
+| 문서 원문 로그 유출 | 낮음 | 높음 | logging allowlist, 테스트, crash context 검토 |
+| 백그라운드 기능 과장 | 중간 | 중간 | 실제 기기 gate 전 스토어 문구 금지 |
+
+## 의존성 채택 체크리스트
+
+패키지를 추가하기 전에 확인한다.
+
+- 최근 stable Flutter에서 빌드되는가?
+- Android/iOS 양쪽을 실제로 지원하는가?
+- 최근 release/commit/issue 대응 상태는 어떤가?
+- 불필요한 네트워크, analytics, 광고 SDK를 끌어오지 않는가?
+- license가 앱 배포와 호환되는가?
+- native privacy manifest/권한 변경이 필요한가?
+- adapter 뒤로 격리할 수 있는가?
+- 직접 구현보다 실제로 위험을 줄이는가?
+
+의존성 추가 PR에는 채택 이유와 대안을 한 문단으로 남긴다.

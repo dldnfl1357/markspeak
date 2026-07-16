@@ -1,0 +1,120 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:markdown_voice/features/documents/data/document_file_store.dart';
+import 'package:markdown_voice/features/documents/domain/document_failure.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  late Directory root;
+  late IoDocumentFileStore store;
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('markspeak-files-');
+    store = IoDocumentFileStore(rootDirectory: root);
+  });
+
+  tearDown(() async {
+    if (await root.exists()) {
+      await root.delete(recursive: true);
+    }
+  });
+
+  test('atomic write leaves only the final relative file', () async {
+    await store.writeAtomically('documents/id.md', const [1, 2, 3]);
+
+    expect(await store.read('documents/id.md'), [1, 2, 3]);
+    expect(
+      await File(p.join(root.path, 'documents', 'id.md.part')).exists(),
+      isFalse,
+    );
+  });
+
+  test('staged deletion can roll back or commit', () async {
+    await store.writeAtomically('documents/id.md', const [1]);
+    final firstDeletion = await store.stageDelete('documents/id.md');
+    expect(await store.exists('documents/id.md'), isFalse);
+
+    await store.rollbackDelete(firstDeletion);
+    expect(await store.exists('documents/id.md'), isTrue);
+
+    final secondDeletion = await store.stageDelete('documents/id.md');
+    await store.commitDelete(secondDeletion);
+    expect(await store.exists('documents/id.md'), isFalse);
+  });
+
+  test(
+    'lists recoverable staged deletions and ignores unrelated files',
+    () async {
+      await store.writeAtomically('documents/id.md', const [1]);
+      await store.stageDelete('documents/id.md');
+      final unrelated = File(p.join(root.path, '.trash', 'keep.txt'));
+      await unrelated.writeAsBytes(const [2]);
+
+      final deletions = await store.listStagedDeletions();
+
+      expect(deletions, hasLength(1));
+      expect(deletions.single.originalRelativePath, 'documents/id.md');
+      expect(deletions.single.stagedRelativePath, '.trash/id.md.deleted');
+      expect(await unrelated.exists(), isTrue);
+    },
+  );
+
+  test('rejects traversal and absolute paths outside app storage', () async {
+    for (final unsafePath in [
+      '../outside.md',
+      r'..\outside.md',
+      '/tmp/outside.md',
+    ]) {
+      await expectLater(
+        store.writeAtomically(unsafePath, const [1]),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'unsafe_local_path',
+          ),
+        ),
+      );
+    }
+  });
+
+  test('a destination collision leaves no temporary file', () async {
+    final destination = File(p.join(root.path, 'documents', 'id.md'));
+    await destination.parent.create(recursive: true);
+    await destination.writeAsBytes(const [9]);
+
+    await expectLater(
+      store.writeAtomically('documents/id.md', const [1, 2, 3]),
+      throwsA(isA<DocumentStorageFailure>()),
+    );
+
+    expect(await destination.readAsBytes(), [9]);
+    expect(await File('${destination.path}.part').exists(), isFalse);
+  });
+
+  test('a move failure removes the fully written temporary file', () async {
+    final failingStore = IoDocumentFileStore(
+      rootDirectory: root,
+      moveFile: (source, destination) async {
+        expect(await source.exists(), isTrue);
+        throw FileSystemException('simulated move failure', destination);
+      },
+    );
+
+    await expectLater(
+      failingStore.writeAtomically('documents/id.md', const [1, 2, 3]),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'file_write_failed',
+        ),
+      ),
+    );
+
+    final destination = File(p.join(root.path, 'documents', 'id.md'));
+    expect(await destination.exists(), isFalse);
+    expect(await File('${destination.path}.part').exists(), isFalse);
+  });
+}

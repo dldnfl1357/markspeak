@@ -1,0 +1,518 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:markdown_voice/features/documents/data/document_database.dart';
+import 'package:markdown_voice/features/documents/data/document_file_store.dart';
+import 'package:markdown_voice/features/documents/data/document_metadata_store.dart';
+import 'package:markdown_voice/features/documents/data/file_document_import_source.dart';
+import 'package:markdown_voice/features/documents/data/local_document_repository.dart';
+import 'package:markdown_voice/features/documents/domain/document.dart';
+import 'package:markdown_voice/features/documents/domain/document_failure.dart';
+import 'package:markdown_voice/features/documents/domain/document_import_source.dart';
+import 'package:markdown_voice/features/playback/domain/playback_progress.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  setUpAll(sqfliteFfiInit);
+
+  late Directory root;
+  late DocumentDatabase database;
+  late LocalDocumentRepository repository;
+  late List<String> ids;
+  late DateTime now;
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('markspeak-repository-');
+    database = await DocumentDatabase.open(
+      path: p.join(root.path, 'test.sqlite3'),
+      factory: databaseFactoryFfi,
+    );
+    ids = ['document-a', 'document-b', 'document-c'];
+    now = DateTime.utc(2026, 7, 16, 10);
+    repository = LocalDocumentRepository(
+      metadataStore: database,
+      fileStore: IoDocumentFileStore(rootDirectory: root),
+      idGenerator: () => ids.removeAt(0),
+      clock: () => now,
+    );
+  });
+
+  tearDown(() async {
+    await repository.close();
+    if (await root.exists()) {
+      await root.delete(recursive: true);
+    }
+  });
+
+  test('normalizes traversal names and opens the internal copy', () async {
+    final externalDirectory = await Directory.systemTemp.createTemp(
+      'markspeak-external-',
+    );
+    addTearDown(() async {
+      if (await externalDirectory.exists()) {
+        await externalDirectory.delete(recursive: true);
+      }
+    });
+    final external = File(p.join(externalDirectory.path, 'source.md'));
+    await external.writeAsString('# 내부 복사본');
+
+    final imported = await repository.importSource(
+      FileDocumentImportSource(
+        path: external.path,
+        displayName: r'../../private\note.md',
+        declaredSizeBytes: await external.length(),
+      ),
+    );
+
+    expect(imported.alreadyImported, isFalse);
+    expect(imported.document.displayName, 'note.md');
+    expect(imported.document.localPath, 'documents/document-a.md');
+    await external.delete();
+
+    final opened = await repository.openDocument(imported.document.id);
+    expect(opened.markdown, '# 내부 복사본');
+    expect(opened.document.encoding, 'utf-8');
+  });
+
+  test('same hash reuses the existing document and updates recency', () async {
+    final first = await repository.importSource(
+      _MemoryDocumentSource.text('first.md', '같은 내용'),
+    );
+    now = DateTime.utc(2026, 7, 16, 11);
+
+    final duplicate = await repository.importSource(
+      _MemoryDocumentSource.text('renamed.markdown', '같은 내용'),
+    );
+
+    expect(duplicate.alreadyImported, isTrue);
+    expect(duplicate.document.id, first.document.id);
+    expect(duplicate.document.displayName, 'first.md');
+    expect(duplicate.document.lastOpenedAt, now);
+    expect(await repository.listDocuments(), hasLength(1));
+    expect(
+      await Directory(p.join(root.path, 'documents'))
+          .list()
+          .where((entity) => entity is File && entity.path.endsWith('.md'))
+          .length,
+      1,
+    );
+  });
+
+  test(
+    'same name with different content creates separate internal files',
+    () async {
+      final first = await repository.importSource(
+        _MemoryDocumentSource.text('notes.md', '첫 내용'),
+      );
+      final second = await repository.importSource(
+        _MemoryDocumentSource.text('notes.md', '둘째 내용'),
+      );
+
+      expect(first.document.id, isNot(second.document.id));
+      expect(first.document.localPath, isNot(second.document.localPath));
+      expect(await repository.listDocuments(), hasLength(2));
+      expect(
+        (await repository.openDocument(first.document.id)).markdown,
+        '첫 내용',
+      );
+      expect(
+        (await repository.openDocument(second.document.id)).markdown,
+        '둘째 내용',
+      );
+    },
+  );
+
+  test('documents are ordered by most recently opened', () async {
+    final first = await repository.importSource(
+      _MemoryDocumentSource.text('first.md', '첫 문서'),
+    );
+    now = DateTime.utc(2026, 7, 16, 11);
+    final second = await repository.importSource(
+      _MemoryDocumentSource.text('second.md', '둘째 문서'),
+    );
+    expect((await repository.listDocuments()).first.id, second.document.id);
+
+    now = DateTime.utc(2026, 7, 16, 12);
+    await repository.openDocument(first.document.id);
+
+    expect((await repository.listDocuments()).first.id, first.document.id);
+  });
+
+  test('open returns the persisted playback progress', () async {
+    final imported = await repository.importSource(
+      _MemoryDocumentSource.text('progress.md', '진행 위치'),
+    );
+    final progress = PlaybackProgress(
+      documentId: imported.document.id,
+      segmentIndex: 3,
+      segmentOffset: 7,
+      completed: false,
+      updatedAt: now,
+    );
+    await repository.save(progress);
+
+    final opened = await repository.openDocument(imported.document.id);
+
+    expect(opened.progress?.documentId, imported.document.id);
+    expect(opened.progress?.segmentIndex, 3);
+    expect(opened.progress?.segmentOffset, 7);
+  });
+
+  test('missing documents fail with a stable not-found error', () async {
+    await expectLater(
+      repository.openDocument('missing'),
+      throwsA(isA<DocumentNotFoundFailure>()),
+    );
+    await expectLater(
+      repository.deleteDocument('missing'),
+      throwsA(isA<DocumentNotFoundFailure>()),
+    );
+  });
+
+  test('a missing internal copy fails without exposing its path', () async {
+    final imported = await repository.importSource(
+      _MemoryDocumentSource.text('missing-copy.md', '본문'),
+    );
+    await File(
+      p.joinAll([root.path, ...p.posix.split(imported.document.localPath)]),
+    ).delete();
+
+    await expectLater(
+      repository.openDocument(imported.document.id),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'file_read_failed',
+        ),
+      ),
+    );
+  });
+
+  test(
+    'delete removes local metadata and progress but not the source',
+    () async {
+      final externalDirectory = await Directory.systemTemp.createTemp(
+        'markspeak-external-',
+      );
+      addTearDown(() async {
+        if (await externalDirectory.exists()) {
+          await externalDirectory.delete(recursive: true);
+        }
+      });
+      final external = File(p.join(externalDirectory.path, 'keep.md'));
+      await external.writeAsString('외부 원본');
+      final imported = await repository.importSource(
+        FileDocumentImportSource(
+          path: external.path,
+          displayName: 'keep.md',
+          declaredSizeBytes: await external.length(),
+        ),
+      );
+      await repository.save(
+        PlaybackProgress(
+          documentId: imported.document.id,
+          segmentIndex: 2,
+          segmentOffset: 0,
+          completed: false,
+          updatedAt: now,
+        ),
+      );
+
+      await repository.deleteDocument(imported.document.id);
+
+      expect(await external.exists(), isTrue);
+      expect(await repository.listDocuments(), isEmpty);
+      expect(await repository.loadProgress(imported.document.id), isNull);
+      expect(
+        await File(p.join(root.path, 'documents', 'document-a.md')).exists(),
+        isFalse,
+      );
+    },
+  );
+
+  test('recovery restores a staged file when metadata still exists', () async {
+    final imported = await repository.importSource(
+      _MemoryDocumentSource.text('restore-after-crash.md', '복구할 본문'),
+    );
+    final fileStore = IoDocumentFileStore(rootDirectory: root);
+    await fileStore.stageDelete(imported.document.localPath);
+
+    await repository.recoverInterruptedDeletions();
+
+    expect(await fileStore.exists(imported.document.localPath), isTrue);
+    expect(
+      (await repository.openDocument(imported.document.id)).markdown,
+      '복구할 본문',
+    );
+    expect(await fileStore.listStagedDeletions(), isEmpty);
+  });
+
+  test(
+    'recovery removes a staged file when metadata is already gone',
+    () async {
+      final imported = await repository.importSource(
+        _MemoryDocumentSource.text('finish-after-crash.md', '삭제할 본문'),
+      );
+      final fileStore = IoDocumentFileStore(rootDirectory: root);
+      await fileStore.stageDelete(imported.document.localPath);
+      await database.deleteDocument(imported.document.id);
+
+      await repository.recoverInterruptedDeletions();
+
+      expect(await fileStore.exists(imported.document.localPath), isFalse);
+      expect(await fileStore.listStagedDeletions(), isEmpty);
+      expect(await repository.listDocuments(), isEmpty);
+    },
+  );
+
+  test('rejects unsupported extensions without creating storage', () async {
+    await expectLater(
+      repository.importSource(_MemoryDocumentSource.text('notes.txt', 'text')),
+      throwsA(isA<UnsupportedDocumentFailure>()),
+    );
+
+    expect(await repository.listDocuments(), isEmpty);
+    expect(await Directory(p.join(root.path, 'documents')).exists(), isFalse);
+  });
+
+  test('rejects invalid UTF-8 and NUL bytes', () async {
+    await expectLater(
+      repository.importSource(
+        _MemoryDocumentSource('invalid.md', const [0xC3, 0x28]),
+      ),
+      throwsA(isA<InvalidDocumentEncodingFailure>()),
+    );
+    await expectLater(
+      repository.importSource(
+        _MemoryDocumentSource('nul.md', const [0x41, 0x00, 0x42]),
+      ),
+      throwsA(isA<InvalidDocumentContentFailure>()),
+    );
+
+    expect(await repository.listDocuments(), isEmpty);
+  });
+
+  test('accepts an empty Markdown file and rejects a negative size', () async {
+    final imported = await repository.importSource(
+      const _MemoryDocumentSource('empty.md', [], declaredSizeBytes: 0),
+    );
+    expect((await repository.openDocument(imported.document.id)).markdown, '');
+
+    await expectLater(
+      repository.importSource(
+        const _MemoryDocumentSource('negative.md', [], declaredSizeBytes: -1),
+      ),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'source_size_invalid',
+        ),
+      ),
+    );
+  });
+
+  test('enforces declared and streamed byte limits', () async {
+    await repository.close();
+    repository = LocalDocumentRepository(
+      metadataStore: database,
+      fileStore: IoDocumentFileStore(rootDirectory: root),
+      idGenerator: () => ids.removeAt(0),
+      clock: () => now,
+      maximumFileBytes: 5,
+    );
+
+    await expectLater(
+      repository.importSource(
+        _MemoryDocumentSource('declared.md', const [1], declaredSizeBytes: 6),
+      ),
+      throwsA(
+        isA<DocumentTooLargeFailure>().having(
+          (failure) => failure.actualBytes,
+          'actualBytes',
+          6,
+        ),
+      ),
+    );
+    await expectLater(
+      repository.importSource(
+        _MemoryDocumentSource(
+          'streamed.md',
+          utf8.encode('123456'),
+          declaredSizeBytes: null,
+          chunkSize: 2,
+        ),
+      ),
+      throwsA(isA<DocumentTooLargeFailure>()),
+    );
+  });
+
+  test('a source stream failure creates no row or temporary file', () async {
+    await expectLater(
+      repository.importSource(const _FailingDocumentSource()),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'source_read_failed',
+        ),
+      ),
+    );
+
+    expect(await repository.listDocuments(), isEmpty);
+    expect(await Directory(p.join(root.path, 'documents')).exists(), isFalse);
+  });
+
+  test('metadata insertion failure removes the newly copied file', () async {
+    await repository.close();
+    repository = LocalDocumentRepository(
+      metadataStore: const _FailingMetadataStore(failInsert: true),
+      fileStore: IoDocumentFileStore(rootDirectory: root),
+      idGenerator: () => 'rollback-id',
+      clock: () => now,
+    );
+
+    await expectLater(
+      repository.importSource(_MemoryDocumentSource.text('rollback.md', '본문')),
+      throwsA(isA<DocumentStorageFailure>()),
+    );
+
+    expect(
+      await File(p.join(root.path, 'documents', 'rollback-id.md')).exists(),
+      isFalse,
+    );
+  });
+
+  test('metadata deletion failure restores the staged local file', () async {
+    final document = Document(
+      id: 'restore-id',
+      displayName: 'restore.md',
+      localPath: 'documents/restore-id.md',
+      contentHash: 'hash',
+      sizeBytes: 4,
+      importedAt: now,
+      lastOpenedAt: now,
+    );
+    await repository.close();
+    final fileStore = IoDocumentFileStore(rootDirectory: root);
+    await fileStore.writeAtomically(document.localPath, utf8.encode('복원'));
+    repository = LocalDocumentRepository(
+      metadataStore: _FailingMetadataStore(
+        document: document,
+        failDelete: true,
+      ),
+      fileStore: fileStore,
+      idGenerator: () => 'unused',
+      clock: () => now,
+    );
+
+    await expectLater(
+      repository.deleteDocument(document.id),
+      throwsA(isA<DocumentStorageFailure>()),
+    );
+
+    expect(await fileStore.exists(document.localPath), isTrue);
+  });
+}
+
+final class _MemoryDocumentSource implements DocumentImportSource {
+  const _MemoryDocumentSource(
+    this.displayName,
+    this.bytes, {
+    this.declaredSizeBytes,
+    this.chunkSize,
+  });
+
+  factory _MemoryDocumentSource.text(String name, String value) {
+    final bytes = utf8.encode(value);
+    return _MemoryDocumentSource(name, bytes, declaredSizeBytes: bytes.length);
+  }
+
+  @override
+  final String displayName;
+  final List<int> bytes;
+
+  @override
+  final int? declaredSizeBytes;
+
+  final int? chunkSize;
+
+  @override
+  Stream<List<int>> openRead() async* {
+    final size = chunkSize ?? bytes.length;
+    if (bytes.isEmpty) {
+      yield const [];
+      return;
+    }
+    for (var offset = 0; offset < bytes.length; offset += size) {
+      final end = offset + size < bytes.length ? offset + size : bytes.length;
+      yield bytes.sublist(offset, end);
+    }
+  }
+}
+
+final class _FailingDocumentSource implements DocumentImportSource {
+  const _FailingDocumentSource();
+
+  @override
+  int? get declaredSizeBytes => null;
+
+  @override
+  String get displayName => 'failing.md';
+
+  @override
+  Stream<List<int>> openRead() async* {
+    yield utf8.encode('partial');
+    throw StateError('simulated source failure');
+  }
+}
+
+final class _FailingMetadataStore implements DocumentMetadataStore {
+  const _FailingMetadataStore({
+    this.document,
+    this.failInsert = false,
+    this.failDelete = false,
+  });
+
+  final Document? document;
+  final bool failInsert;
+  final bool failDelete;
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<void> deleteDocument(String documentId) async {
+    if (failDelete) {
+      throw StateError('simulated delete failure');
+    }
+  }
+
+  @override
+  Future<Document?> findDocumentByContentHash(String contentHash) async => null;
+
+  @override
+  Future<Document?> findDocumentById(String documentId) async => document;
+
+  @override
+  Future<void> insertDocument(Document document) async {
+    if (failInsert) {
+      throw StateError('simulated insert failure');
+    }
+  }
+
+  @override
+  Future<List<Document>> listDocuments() async => const [];
+
+  @override
+  Future<PlaybackProgress?> loadProgress(String documentId) async => null;
+
+  @override
+  Future<void> saveProgress(PlaybackProgress progress) async {}
+
+  @override
+  Future<void> updateLastOpenedAt(String documentId, DateTime value) async {}
+}

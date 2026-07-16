@@ -1,0 +1,258 @@
+# 03. 개발 및 검증
+
+## 1. 개발 환경
+
+출시 시점의 Flutter stable을 사용한다. 개인 PC와 CI가 같은 버전을 쓰도록 FVM을 선택적으로 도입하거나, `.github/workflows`의 Flutter 버전과 로컬 버전을 명시적으로 맞춘다.
+
+필수 도구:
+
+- Flutter stable 및 포함된 Dart SDK
+- Android Studio, Android SDK, emulator
+- Xcode와 CocoaPods — iOS 빌드에는 macOS 필요
+- Ruby/Bundler — fastlane 버전 고정
+- Git
+
+환경 확인:
+
+```bash
+flutter doctor -v
+flutter --version
+ruby --version
+bundle --version
+```
+
+## 2. 프로젝트 초기화
+
+저장소 루트에서 실행한다. `app/` 디렉터리가 이미 있다면 덮어쓰지 말고 상태를 먼저 확인한다.
+
+```bash
+flutter create \
+  --org com.yourdomain \
+  --project-name markdown_voice \
+  --platforms android,ios \
+  app
+```
+
+`com.yourdomain`은 실제 소유 식별자로 바꾼다. 이어서 `app/`에서 필요한 패키지를 추가하되, AI 에이전트는 각 패키지의 현재 유지 상태와 플랫폼 지원을 확인한 뒤 최소 세트만 설치한다.
+
+초기 품질 게이트:
+
+```bash
+cd app
+dart format --output=none --set-exit-if-changed .
+flutter analyze
+flutter test
+flutter build appbundle --debug
+```
+
+## 3. 브랜치와 변경 단위
+
+- `main`: 언제든 빌드 가능한 상태
+- `feature/<short-name>`: 기능 개발
+- `fix/<short-name>`: 결함 수정
+- `release/<version>`: 스토어 제출 안정화가 필요할 때만 사용
+
+한 PR에는 하나의 사용자 가치 또는 하나의 인프라 변경만 담는다. 의존성 대량 업데이트와 기능 개발을 같은 PR에 섞지 않는다.
+
+권장 커밋 예:
+
+```text
+feat(reader): compile headings and lists into speech segments
+fix(playback): ignore stale completion callback after document switch
+test(import): cover invalid UTF-8 and oversized files
+ci(release): upload tagged Android build to internal track
+```
+
+## 4. 구현 순서
+
+### 4.1 Vertical slice 1: 텍스트 한 문장 재생
+
+- 빈 Flutter 앱 실행
+- `SpeechEngine` 계약 작성
+- `flutter_tts` adapter 작성
+- fake engine 단위 테스트
+- 입력된 고정 문장을 재생/정지하는 임시 화면
+- Android/iOS 실제 기기에서 한국어 음성 확인
+
+목적은 UI 완성이 아니라 TTS plugin의 실제 제약을 조기에 확인하는 것이다.
+
+### 4.2 Vertical slice 2: 파일 하나 가져와 읽기
+
+- 시스템 파일 선택기
+- 크기와 UTF-8 검증
+- 앱 내부 atomic copy
+- AST 기반 compiler
+- reader 화면과 재생 상태 머신
+- 세그먼트 완료 시 진행 위치 저장
+
+### 4.3 Vertical slice 3: 문서 라이브러리
+
+- SQLite schema/migration
+- 목록, 최근 정렬, 삭제
+- 설정 저장과 음성 폴백
+- 오류/빈 상태 UI
+
+### 4.4 Store-ready
+
+- 접근성, 다크 모드, 로컬라이징
+- 앱 아이콘, 스플래시, 개인정보처리방침
+- 실제 기기 장시간/interrupt 테스트
+- CI, internal/TestFlight 자동 업로드
+
+## 5. 테스트 전략
+
+Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한다. plugin이 끼는 지점은 unit test만으로 완료 처리하지 않는다.
+
+| 계층 | 대상 | 실행 빈도 |
+| --- | --- | --- |
+| 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산 | 모든 PR |
+| repository unit | fake filesystem/DB를 사용한 import, delete, progress | 모든 PR |
+| widget | 문서 목록, reader, player control, 오류/빈 상태, 접근성 | 모든 PR |
+| integration | 파일 fixture 가져오기 → 화면 표시 → fake/real engine 재생 흐름 | main/릴리스 |
+| 실제 기기 | OS TTS, 파일 선택기, lifecycle, interruption, 장시간 재생 | 릴리스 후보 |
+
+### 5.1 Markdown compiler 필수 fixture
+
+`test/fixtures/`에 아래 파일을 둔다.
+
+- `plain.md`: 일반 문단
+- `headings-and-lists.md`: 중첩 목록 포함
+- `links-images.md`: label 유무와 image alt 유무
+- `code.md`: fenced/indented/inline code
+- `table.md`: 빈 cell, 정렬 구문 포함
+- `frontmatter-html.md`: YAML, HTML, script/style
+- `korean-long.md`: 구두점이 적은 긴 한국어
+- `emoji-unicode.md`: emoji, 조합 문자, CJK
+- `empty.md`
+- `large.md`: 제한 근처 크기
+
+각 fixture는 compiler 출력의 전체 문자열 snapshot보다 `kind`, 순서, 핵심 텍스트, 최대 길이를 검증한다. 포맷 변경마다 의미 없는 snapshot 갱신이 발생하지 않게 한다.
+
+### 5.2 상태 머신 필수 테스트
+
+- `play` 중복 호출은 engine `speak` 한 번
+- 일시정지 후 재개는 같은 세그먼트이며, range progress 미지원 엔진에서는 세그먼트 처음부터 재생
+- stop 뒤 늦게 도착한 completion callback 무시
+- 문서 A 재생 중 문서 B를 열면 A callback 무시
+- 한 세그먼트 실패는 한 번만 재시도 후 error
+- 마지막 세그먼트 완료 시 completed와 progress 저장
+- 음성이 사라졌을 때 locale 기본 음성 폴백
+
+### 5.3 파일 처리 필수 테스트
+
+- 경로 traversal 문자가 있는 파일명 정규화
+- 동일 이름의 다른 파일 충돌 없음
+- SHA-256이 같은 파일 중복 정책
+- 복사 중 오류 시 임시 파일 정리
+- DB transaction 실패 시 고아 파일 정리
+- 삭제는 앱 내부 복사본만 대상으로 함
+- invalid UTF-8, NUL byte, 크기 제한
+
+## 6. Fake와 platform 검증
+
+`FakeSpeechEngine`은 테스트가 원하는 순서로 이벤트를 발생시킬 수 있어야 한다.
+
+```dart
+final class FakeSpeechEngine implements SpeechEngine {
+  final calls = <SpeechUtterance>[];
+  final _events = StreamController<SpeechEngineEvent>.broadcast();
+
+  void complete(String utteranceId) {
+    _events.add(SpeechEngineEvent.completed(utteranceId));
+  }
+
+  void fail(String utteranceId, String code) {
+    _events.add(SpeechEngineEvent.failed(utteranceId, code));
+  }
+}
+```
+
+다만 fake가 통과해도 실제 OS 동작은 증명되지 않는다. 다음 항목은 Android/iOS 각각 실제 기기에서 확인한다.
+
+- 설치된 음성 목록의 필드 차이
+- 한국어/영어 locale 전환
+- range progress 지원 여부와 stop 후 callback 순서
+- Bluetooth 이어폰 연결/해제
+- 다른 앱 음악 재생 중 audio focus
+- 전화, 알람, Siri/Google Assistant interruption
+- 화면 잠금과 앱 background 전환 시 실제 동작
+
+## 7. 수동 릴리스 테스트 표
+
+| 시나리오 | Android | iOS | 기대 결과 |
+| --- | --- | --- | --- |
+| 첫 설치/권한 | 실제 기기 | 실제 기기 | 불필요한 전체 저장소 권한을 요구하지 않음 |
+| 로컬/클라우드 공급자 파일 선택 | Files | Files/iCloud Drive | 선택한 파일을 가져옴 |
+| 30분 연속 한국어 재생 | 실제 기기 | 실제 기기 | 크래시·중복 발화 없음 |
+| 앱 전환 | 실제 기기 | 실제 기기 | MVP 정책에 맞게 일관된 상태 표시 |
+| 프로세스 종료 후 재실행 | 실제 기기 | 실제 기기 | 마지막 완료 세그먼트 복원 |
+| 음성 데이터 없음 | 가능한 기기 | 가능한 기기 | 설치/설정 방법 안내 |
+| 다크 모드/큰 글자 | 실제 기기 | 실제 기기 | 잘림 없이 핵심 제어 가능 |
+| 화면 리더 | TalkBack | VoiceOver | 버튼 목적과 상태를 읽음 |
+| 오프라인 | 비행기 모드 | 비행기 모드 | 가져온 문서 재생 가능 |
+
+## 8. 성능과 관측
+
+MVP에 외부 분석 SDK를 넣지 않는다. 개발 빌드의 로컬 structured log만 사용한다.
+
+기록할 수 있는 값:
+
+- import 단계별 소요 시간
+- Markdown byte 크기와 생성된 segment 개수
+- 첫 발화 시작까지 걸린 시간
+- engine error code
+- 상태 전이와 session generation
+
+기록하지 않을 값:
+
+- 원문, 발화 텍스트
+- 전체 파일 경로와 파일명
+- 사용자의 음성 선택을 개인 식별 정보와 결합한 데이터
+
+성능 검증:
+
+```bash
+flutter test
+flutter test integration_test
+flutter build appbundle --release
+flutter build ipa --release
+```
+
+iOS build는 macOS와 signing 구성이 필요하다. 로컬에서 signing 없이 가능한 검증과 스토어용 archive 검증을 구분한다.
+
+## 9. 접근성 검증
+
+- 재생/일시정지 아이콘에 현재 상태가 포함된 semantic label 제공
+- 최소 터치 영역과 대비 확인
+- 시스템 text scaling에서 문서 본문과 player bar가 겹치지 않음
+- 색만으로 재생/오류 상태를 구분하지 않음
+- focus 순서가 문서 제목 → 본문 → player 제어 순으로 자연스러움
+- TalkBack/VoiceOver가 읽는 동안 앱 TTS와 충돌하는 경험을 확인하고, 필요하면 앱 TTS를 자동 일시정지
+
+Flutter의 Accessibility Guideline API를 widget test에 포함하고 실제 화면 리더 테스트를 별도로 한다.
+
+## 10. PR 완료 조건
+
+```bash
+cd app
+dart format --output=none --set-exit-if-changed .
+flutter analyze
+flutter test --coverage
+flutter build appbundle --debug
+```
+
+추가 조건:
+
+- 새 동작에 테스트가 있음
+- 사용자 동작이나 설계가 바뀌면 docs도 갱신
+- plugin 변경이면 Android/iOS 최소 1회 빌드
+- 임시 TODO에 이슈 번호 또는 명확한 이유가 있음
+- secret, keystore, `.p8`, `.p12`, provisioning profile이 Git에 없음
+
+## 11. 공식 참고 자료
+
+- [Flutter 테스트 개요](https://docs.flutter.dev/testing/overview)
+- [Flutter integration test](https://docs.flutter.dev/testing/integration-tests)
+- [Flutter 접근성 테스트](https://docs.flutter.dev/ui/accessibility/accessibility-testing)
+- [Flutter Android 릴리스 빌드](https://docs.flutter.dev/deployment/android)
+- [Flutter iOS 릴리스 빌드](https://docs.flutter.dev/deployment/ios)

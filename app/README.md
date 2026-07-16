@@ -1,0 +1,35 @@
+# Markdown Voice app
+
+Markdown를 AST로 해석해 발화 세그먼트로 만들고, Android/iOS 내장 TTS로 재생하는 오프라인 우선 Flutter 앱이다. 현재 구현 범위는 TTS 기술 spike, Markdown compiler, 직렬화된 playback state machine, 문서 가져오기와 SQLite 저장소다.
+
+`PlaybackSession`만 재생 queue와 상태 전이를 소유한다. 엔진 명령과 callback은 하나의 직렬 실행 queue를 통과하며, app-owned utterance ID가 유지되는 callback은 generation으로 이전 세션과 분리한다. 다만 `flutter_tts` callback 자체에는 native utterance ID가 없어 stop 뒤 플랫폼의 늦은 callback이 새 발화에 귀속될 가능성은 실제 기기 검증 전까지 남아 있다. `LocalDocumentRepository`가 `PlaybackProgressStore`를 구현하므로 세그먼트 완료 위치는 SQLite에 즉시 저장할 수 있다.
+
+문서는 최대 5 MiB까지 허용하고 `.md`와 `.markdown`만 가져온다. byte stream을 엄격한 UTF-8로 해석하고 NUL을 차단한 뒤 SHA-256으로 중복을 판정한다. 앱 내부 파일을 먼저 atomic rename으로 확정하고 metadata transaction이 실패하면 파일을 롤백한다. 삭제가 중단되어 `.trash` 파일이 남으면 다음 저장소 시작 때 SQLite 상태를 기준으로 원복하거나 삭제를 마무리한다. 같은 hash는 기존 문서를 열고, 같은 이름이라도 내용이 다르면 별도 UUID로 보관한다.
+
+## 의존성 결정
+
+- `flutter_tts`: Android/iOS 내장 TTS 연결에 필요하며 MIT 라이선스다. plugin API는 `FlutterTtsSpeechEngine` 한 곳에 격리한다.
+- `markdown`: Dart 팀이 유지하는 BSD-3-Clause AST parser다. Markdown 전체를 정규식으로 제거하지 않기 위해 사용한다.
+- `crypto`: Dart 팀의 BSD-3-Clause SHA-256 구현이다. 같은 문서와 AST 위치에서 안정적인 segment ID를 만들기 위해 사용한다.
+- `characters`: Dart 팀의 BSD-3-Clause Unicode grapheme 도구다. emoji와 결합 문자를 중간에서 자르지 않기 위해 사용한다.
+- `file_selector`: Flutter 팀의 BSD-3-Clause 시스템 파일 선택기다. Android/iOS 파일 형식 필터와 byte stream 접근을 `FileSelectorDocumentPicker`에 격리한다.
+- `path_provider`와 `path`: Flutter/Dart 팀의 BSD-3-Clause 경로 도구다. 앱 전용 support directory와 안전한 상대 경로를 사용한다.
+- `sqflite`: BSD-2-Clause SQLite plugin이다. schema version 2, foreign key cascade, transaction, 최근 문서 정렬과 진행 위치를 담당한다.
+- `uuid`: MIT 라이선스의 RFC 4122/9562 구현이며 충돌하지 않는 내부 문서명을 만든다.
+- `sqflite_common_ffi`: BSD-2-Clause 개발 의존성으로, 실제 SQLite migration을 Flutter unit test에서 실행한다. 앱 binary에는 포함하지 않는다.
+
+이 의존성들은 앱에 인증, 광고, 분석, 네트워크 전송 기능을 추가하지 않는다.
+
+현재 Flutter 3.44.6의 Android와 iOS Simulator 빌드는 성공한다. `file_picker` 11.0.2는 이 SDK의 AGP 9 호환 모드에서 Kotlin source가 컴파일되지 않아 채택하지 않았고, Flutter 3.44 built-in Kotlin 지원을 명시한 `file_selector`로 교체했다. `flutter_tts` 4.2.5는 Android에서 자체 Kotlin Gradle Plugin을 적용하고 iOS에서 Swift Package Manager를 지원하지 않는다는 향후 호환성 경고가 남아 있다.
+
+## 실제 기기에서 남은 TTS 검증
+
+- [ ] Android에서 한국어/영어 고정 문장 재생과 정지
+- [ ] iOS에서 한국어/영어 고정 문장 재생과 정지
+- [ ] 두 플랫폼에서 started/progress/completed/cancelled/error callback 순서 기록
+- [ ] 설치된 음성 목록 필드와 locale 전환 확인
+- [ ] stop 직후 늦게 도착하는 callback과 range progress 지원 여부 확인
+- [ ] Bluetooth, 다른 오디오, 전화/알람 interruption 확인
+- [ ] 화면 잠금/백그라운드는 MVP 보장 범위가 아님을 재확인
+
+콜백 로그에는 event 종류, 임의 utterance ID, offset만 기록하며 발화 텍스트나 파일 정보를 기록하지 않는다.

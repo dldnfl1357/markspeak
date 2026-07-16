@@ -1,0 +1,149 @@
+# 05. 개발 순서와 완료 조건
+
+## 전체 일정 예시
+
+혼자 개발할 때 4주 집중 일정이다. 모바일/TTS 경험이 적으면 1~2주 버퍼를 둔다. 스토어 심사 시간은 개발 일정과 분리한다.
+
+| 주차 | 목표 | 결과물 |
+| --- | --- | --- |
+| 1주 | 기술 spike와 core | 실제 기기 TTS, compiler, playback state machine |
+| 2주 | end-to-end MVP | 파일 가져오기 → 렌더링 → 재생 → 진행 저장 |
+| 3주 | 제품 품질 | 문서 목록/삭제, 설정, 오류, 접근성, 장시간 테스트 |
+| 4주 | 출시 | signing, CI, Internal/TestFlight, 스토어 자산/정책 |
+
+## Milestone 0. 저장소와 위험 제거
+
+작업:
+
+- 실제 package/bundle ID 결정
+- `app/` Flutter 프로젝트 생성
+- Android/iOS 기본 앱 실제 기기 실행
+- `SpeechEngine`과 fake 작성
+- 한국어/영어 TTS spike
+- AGENTS.md의 명령이 현재 환경에서 맞는지 갱신
+
+완료 조건:
+
+- Android/iOS에서 고정 문장 재생/정지
+- plugin callback 순서를 로그로 확인
+- format/analyze/test가 CI와 로컬에서 통과
+- package ID가 `com.example`이 아님
+
+## Milestone 1. Markdown compiler
+
+작업:
+
+- AST parser 도입
+- 제목, 문단, 목록, 링크, 이미지 alt, 인용, code, table 규칙
+- 문장/최대 길이 chunking
+- `SpeechSegment` source range와 안정 ID
+- fixture 기반 unit test
+
+완료 조건:
+
+- 10개 이상 fixture 테스트
+- Markdown 제어 기호와 전체 URL을 기본적으로 읽지 않음
+- 빈/긴/유니코드 문서에서 exception 없음
+- 모든 segment가 제한 길이 이내이고 빈 문자열이 아님
+
+## Milestone 2. Playback state machine
+
+작업:
+
+- `PlaybackSession`
+- play/pause/resume/stop/next/previous
+- engine event 정규화
+- session generation으로 stale callback 차단
+- 세그먼트 완료 시 progress 저장
+
+완료 조건:
+
+- 중복 play와 callback race unit test
+- 문서 전환 중 이전 발화가 이어지지 않음
+- stop 뒤 자동으로 다음 segment로 넘어가지 않음
+- engine failure가 무한 재시도되지 않음
+
+## Milestone 3. 파일과 문서 라이브러리
+
+작업:
+
+- file picker, UTF-8/크기 검증
+- 앱 내부 atomic copy와 hash
+- SQLite schema/migration
+- 목록, 최근 정렬, open, delete
+- 동일 파일 정책
+
+권장 중복 정책:
+
+- 같은 hash가 이미 있으면 “이미 가져온 문서 열기”를 기본 동작으로 한다.
+- 동일 파일명인데 내용이 다르면 별도 UUID/내부 파일명으로 보관한다.
+
+완료 조건:
+
+- 외부 원본 삭제 뒤에도 앱 문서 열림
+- 앱에서 삭제해도 외부 원본은 유지
+- import 중 실패 시 orphan row/file 없음
+- DB migration test 통과
+
+## Milestone 4. Reader UI
+
+작업:
+
+- 문서 목록과 empty/error/loading 상태
+- Markdown reader
+- 하단 player bar
+- 현재 segment와 전체 진행률 표시
+- 음성/속도/code 설정
+- dark mode와 semantics
+
+완료 조건:
+
+- 큰 글자에서 핵심 컨트롤 잘림 없음
+- 재생 상태와 버튼 label이 일치
+- TalkBack/VoiceOver로 주요 흐름 수행 가능
+- 문서 재실행 시 마지막 완료 segment 복원
+
+## Milestone 5. 출시 안정화
+
+작업:
+
+- Android upload signing/Play App Signing
+- iOS signing/App Store Connect API key/match
+- GitHub Actions PR CI
+- tag 기반 Internal/TestFlight
+- 개인정보처리방침/지원 페이지
+- 아이콘/스크린샷/설명
+- 릴리스 QA표 수행
+
+완료 조건:
+
+- tag 하나로 두 beta 채널 업로드
+- production environment 승인 없이는 공개 불가
+- secret scanning에서 민감 파일 없음
+- 실제 기기 30분 테스트 통과
+- 스토어 설명과 MVP 기능 일치
+
+## 우선순위 판단 규칙
+
+기능 아이디어가 추가되면 아래 순서로 판단한다.
+
+1. Markdown을 더 자연스럽게 듣는 데 직접 필요한가?
+2. 파일과 음성이 외부로 전송되지 않는 기본 모델을 깨는가?
+3. Android/iOS 양쪽에서 검증 가능한가?
+4. 앱 서버나 운영 인력을 새로 요구하는가?
+5. 지금 넣지 않으면 기존 데이터/아키텍처를 깨고 다시 만들어야 하는가?
+
+1번이 아니고 4번이 맞으면 첫 출시에서 제외한다. 미래 확장은 interface와 migration 가능성만 남기고 미리 구현하지 않는다.
+
+## 최종 Definition of Done
+
+- [ ] P0 요구사항이 테스트 또는 수동 QA 항목에 연결됨
+- [ ] Android/iOS release build 성공
+- [ ] 모든 자동 테스트와 analyze 통과
+- [ ] 실제 기기에서 한국어/영어 읽기 성공
+- [ ] 30분 연속 재생 안정성 확인
+- [ ] 데이터 삭제와 외부 원본 비삭제 확인
+- [ ] privacy/Data safety 답변 재검토
+- [ ] Internal/TestFlight 설치본으로 최종 QA
+- [ ] production 승인/단계적 출시 설정
+- [ ] rollback/긴급 수정 절차 확인

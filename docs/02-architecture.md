@@ -1,0 +1,313 @@
+# 02. 코드 아키텍처
+
+## 1. 기술 선택
+
+### 1.1 기본 스택
+
+| 영역 | 선택 | 이유 |
+| --- | --- | --- |
+| UI/크로스플랫폼 | Flutter stable | Android/iOS UI와 대부분의 로직을 한 코드로 유지 |
+| 상태/DI | Riverpod | 테스트에서 provider override가 쉽고 전역 mutable singleton을 피할 수 있음 |
+| Markdown AST | `markdown` | 정규식 제거가 아닌 구조 기반 발화 변환 |
+| Markdown 화면 | `flutter_markdown_plus` 또는 검증된 동급 패키지 | AST 기반 표시, 링크 정책 제어 |
+| TTS | `flutter_tts`를 감싼 adapter | MVP 구현 속도. 앱 코드가 패키지 API에 직접 결합하지 않게 함 |
+| 파일 선택 | `file_selector` | Flutter 팀이 유지하며 시스템 문서 선택기와 byte stream 사용 |
+| 앱 경로 | `path_provider`, `path` | 외부 원본이 아닌 앱 전용 복사본 관리 |
+| 메타데이터 | `sqflite` | 문서/진행 위치를 명시적인 스키마와 migration으로 관리 |
+| ID/해시 | `uuid`, `crypto` | 안정적인 문서 식별과 중복 판정 |
+| 테스트 | `flutter_test`, `integration_test` | Flutter 공식 테스트 계층 사용 |
+| 배포 | GitHub Actions, fastlane | 두 스토어 인증·업로드 절차를 코드화 |
+
+패키지 버전을 이 문서에 고정하지 않는다. 프로젝트 생성 시 Flutter stable과 각 패키지의 현재 stable 호환 버전을 선택하고 `pubspec.lock`을 커밋한다. 의존성 업데이트는 별도 PR에서 테스트와 함께 수행한다.
+
+### 1.2 의도적으로 넣지 않는 것
+
+- 백엔드, 인증, Firebase
+- BLoC + Riverpod 같은 중복 상태 관리
+- 범용 서비스 로케이터
+- 모든 feature에 repository/use case를 기계적으로 만드는 과도한 계층
+- JSON 직렬화 코드 생성이 필요 없는 내부 모델에 불필요한 codegen
+
+## 2. 상위 구조
+
+Flutter 공식 가이드의 UI layer와 data layer 분리를 따르되, 실제 변경 단위가 드러나도록 feature-first로 배치한다.
+
+```mermaid
+flowchart TD
+    UI["View / Widget"] --> VM["ViewModel / Notifier"]
+    VM --> UC["Use case: 필요한 곳만"]
+    VM --> R["Repository"]
+    UC --> R
+    R --> FS["File / SQLite services"]
+    R --> PARSE["Markdown parser"]
+    VM --> SESSION["PlaybackSession"]
+    SESSION --> ENGINE["SpeechEngine"]
+    ENGINE --> OS["Android TTS / iOS speech"]
+```
+
+의존성 방향은 UI에서 platform/data 쪽으로만 향한다. platform 구현이 UI 타입을 참조하면 안 된다.
+
+## 3. 권장 디렉터리
+
+```text
+app/lib/
+├── main.dart
+├── app/
+│   ├── app.dart
+│   ├── router.dart
+│   └── theme.dart
+├── core/
+│   ├── error/
+│   ├── logging/
+│   ├── result/
+│   └── utils/
+├── features/
+│   ├── documents/
+│   │   ├── domain/
+│   │   │   ├── document.dart
+│   │   │   └── document_repository.dart
+│   │   ├── data/
+│   │   │   ├── document_database.dart
+│   │   │   ├── document_file_store.dart
+│   │   │   ├── file_selector_document_picker.dart
+│   │   │   └── local_document_repository.dart
+│   │   └── presentation/
+│   │       ├── document_list_page.dart
+│   │       └── document_list_controller.dart
+│   ├── reader/
+│   │   ├── domain/
+│   │   │   ├── speech_segment.dart
+│   │   │   └── markdown_speech_compiler.dart
+│   │   ├── application/
+│   │   │   └── open_document.dart
+│   │   └── presentation/
+│   │       ├── reader_page.dart
+│   │       └── reader_controller.dart
+│   ├── playback/
+│   │   ├── domain/
+│   │   │   ├── playback_state.dart
+│   │   │   ├── speech_engine.dart
+│   │   │   └── playback_progress.dart
+│   │   ├── application/
+│   │   │   └── playback_session.dart
+│   │   ├── data/
+│   │   │   └── flutter_tts_speech_engine.dart
+│   │   └── presentation/
+│   │       └── player_bar.dart
+│   └── settings/
+│       ├── domain/
+│       ├── data/
+│       └── presentation/
+└── providers.dart
+
+app/test/
+├── features/
+├── fixtures/
+└── support/
+
+app/integration_test/
+└── import_and_play_test.dart
+```
+
+폴더는 처음부터 전부 만들지 않는다. 기능을 구현하면서 실제 파일이 생길 때 만든다.
+
+## 4. 핵심 컴포넌트 계약
+
+### 4.1 SpeechEngine
+
+TTS 패키지를 직접 호출하는 코드는 adapter 한 곳에만 둔다.
+
+```dart
+abstract interface class SpeechEngine {
+  Stream<SpeechEngineEvent> get events;
+
+  Future<List<InstalledVoice>> getInstalledVoices();
+  Future<SpeechEngineCapabilities> getCapabilities();
+  Future<void> configure(VoiceConfiguration configuration);
+  Future<void> speak(SpeechUtterance utterance);
+  Future<void> stop();
+  Future<void> dispose();
+}
+```
+
+필수 이벤트:
+
+- `started(utteranceId)`
+- `progress(utteranceId, start, end)` — 플랫폼이 제공할 때만
+- `completed(utteranceId)`
+- `cancelled(utteranceId)`
+- `failed(utteranceId, code)`
+
+앱의 재생 상태는 plugin callback을 그대로 노출하지 않고 이 이벤트로 정규화한다.
+
+엔진 계약에 `resume()`를 강제하지 않는다. 플랫폼별 pause/resume 지원과 callback 의미가 다르기 때문이다. `PlaybackSession.pause()`는 현재 발화를 stop하고 마지막으로 신뢰할 수 있는 offset을 기억한다. `resume()`는 남은 텍스트 또는 현재 세그먼트 처음부터 새 utterance로 다시 요청한다. `SpeechEngineCapabilities`가 range progress를 지원하지 않으면 세그먼트 처음부터 재생하는 것이 명시적인 폴백이다.
+
+### 4.2 MarkdownSpeechCompiler
+
+```dart
+abstract interface class MarkdownSpeechCompiler {
+  Future<List<SpeechSegment>> compile(
+    String markdown,
+    SpeechCompilationOptions options,
+  );
+}
+```
+
+`SpeechSegment` 권장 필드:
+
+- `id`: 문서 hash + AST 위치로 만든 안정 식별자
+- `kind`: heading, paragraph, listItem, quote, code, tableRow, imageAlt
+- `text`: 실제 TTS 입력
+- `sourceStart`, `sourceEnd`: 원문 하이라이트 확장용
+- `ordinal`: 문서 내 순서
+- `pauseAfterMs`: 구조적 쉼 힌트
+
+AST 노드를 먼저 의미 블록으로 변환하고, 너무 긴 블록만 문장 경계로 나눈다. 마침표가 없는 긴 한국어 문장도 안전하게 나눌 수 있도록 최대 문자 수를 둔다. 플랫폼 TTS 제한값에 의존하지 말고 앱의 보수적인 기본값을 사용한다.
+
+### 4.3 PlaybackSession
+
+단일 재생 상태 머신의 소유자다. 화면 widget이 queue index를 직접 바꾸지 않는다.
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle
+    idle --> loading: open
+    loading --> ready: segments ready
+    loading --> error: parse failed
+    ready --> playing: play
+    playing --> paused: pause
+    paused --> playing: resume
+    playing --> ready: stop
+    playing --> completed: last segment done
+    playing --> error: engine failed
+    paused --> ready: stop
+    completed --> playing: replay
+    error --> ready: recover
+```
+
+규칙:
+
+- 상태 전이는 한 serial executor/queue 안에서 처리한다.
+- `play()`가 연속 호출되어도 동일 세그먼트를 두 번 enqueue하지 않는다.
+- 엔진 callback에 session generation 번호를 붙여 이전 세션의 늦은 callback을 무시한다.
+- 새 문서를 열 때 기존 엔진을 먼저 stop하고 queue를 교체한다.
+- 진행 위치는 세그먼트 완료 시 즉시 저장한다. progress callback이 안정적일 때만 세그먼트 내부 offset을 추가 저장한다.
+- 앱 lifecycle 변화는 상태 머신 이벤트로 전달한다.
+
+## 5. 데이터 흐름
+
+### 5.1 파일 가져오기
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant P as Picker
+    participant I as ImportUseCase
+    participant F as FileStore
+    participant D as SQLite
+
+    U->>P: Markdown 선택
+    P-->>I: 읽기 가능한 stream/path
+    I->>I: 크기·확장자·UTF-8 검증
+    I->>I: SHA-256 계산
+    I->>F: 임시 파일에 복사
+    F->>F: atomic rename
+    I->>D: metadata transaction
+    D-->>U: 문서 열기
+```
+
+DB 저장이 실패하면 새로 만든 앱 내부 파일을 정리한다. 반대로 파일 복사가 끝나기 전에 DB row를 만들지 않는다.
+
+### 5.2 문서 열기와 재생
+
+1. repository가 문서 내용과 저장된 진행 위치를 가져온다.
+2. compiler가 AST를 발화 세그먼트로 변환한다.
+3. controller가 reader 화면 모델과 playback session을 초기화한다.
+4. session이 현재 세그먼트를 engine에 전달한다.
+5. engine 완료 이벤트가 오면 다음 세그먼트로 이동하고 progress를 저장한다.
+
+## 6. 저장 및 migration
+
+SQLite 최소 테이블:
+
+```sql
+CREATE TABLE documents (
+  id TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL,
+  local_path TEXT NOT NULL UNIQUE,
+  content_hash TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  imported_at INTEGER NOT NULL,
+  last_opened_at INTEGER NOT NULL,
+  encoding TEXT NOT NULL DEFAULT 'utf-8'
+);
+
+CREATE UNIQUE INDEX documents_content_hash_unique
+ON documents(content_hash);
+
+CREATE TABLE playback_progress (
+  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  segment_index INTEGER NOT NULL DEFAULT 0,
+  segment_offset INTEGER NOT NULL DEFAULT 0,
+  completed INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+```
+
+- `PRAGMA foreign_keys = ON`을 연결마다 적용한다.
+- `user_version`으로 schema version을 관리한다.
+- migration은 단위 테스트하고, 실패 시 DB 파일을 자동 삭제하지 않는다.
+- 설정은 소수의 scalar 값이면 `shared_preferences`를 사용할 수 있다. 문서/진행 위치는 SQLite에 둔다.
+
+## 7. 오류 모델
+
+UI에 exception 문자열을 그대로 보여 주지 않는다.
+
+```dart
+sealed class AppFailure {
+  const AppFailure();
+}
+
+final class UnsupportedFileFailure extends AppFailure {}
+final class FileTooLargeFailure extends AppFailure {}
+final class InvalidEncodingFailure extends AppFailure {}
+final class StorageFailure extends AppFailure {}
+final class SpeechUnavailableFailure extends AppFailure {}
+final class SpeechPlaybackFailure extends AppFailure {}
+```
+
+각 failure는 다음을 제공한다.
+
+- 로그용 안정적인 code
+- 사용자 메시지 key
+- 재시도 가능 여부
+- 사용자가 취할 수 있는 다음 행동
+
+로그에는 원문 Markdown과 전체 파일 경로를 넣지 않는다.
+
+## 8. 백그라운드 재생 확장 지점
+
+MVP의 `flutter_tts` adapter가 포그라운드 발화를 담당한다. 완전한 백그라운드를 지원하려면 plugin 동작에 기대지 말고 별도 구현으로 교체한다.
+
+권장 1.1 설계:
+
+- Android: foreground service + TextToSpeech + MediaSession + notification
+- iOS: 적절한 AVAudioSession category와 background audio capability를 사용하는 native speech session
+- Flutter: platform channel로 공통 `SpeechEngine` 계약 유지
+- 실제 기기에서 화면 잠금, 전화/알람 interruption, Bluetooth 연결 변화 테스트
+
+대안은 TTS를 임시 오디오로 합성한 뒤 일반 오디오 플레이어로 재생하는 방식이다. 잠금 화면 제어는 쉬워지지만 저장 공간, 합성 지연, iOS/Android 구현 차이와 음성 데이터 저작권/내보내기 정책을 별도로 검토해야 한다. MVP에서는 채택하지 않는다.
+
+## 9. 아키텍처 경계 테스트
+
+- presentation이 `flutter_tts`, `sqflite`, `file_picker`를 직접 import하지 않는다.
+- domain은 Flutter SDK에 의존하지 않는다.
+- TTS와 파일 선택기는 fake로 교체 가능해야 한다.
+- compiler 입력/출력은 순수 Dart로 테스트 가능해야 한다.
+- repository 구현만 database/file API를 안다.
+
+## 10. 참고
+
+- [Flutter 앱 아키텍처 가이드](https://docs.flutter.dev/app-architecture/guide)
+- [Flutter 아키텍처 개념](https://docs.flutter.dev/app-architecture/concepts)
+- [Flutter 계층별 테스트 사례](https://docs.flutter.dev/app-architecture/case-study/testing)

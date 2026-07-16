@@ -1,0 +1,142 @@
+# Markdown Voice 개발 가이드
+
+Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS 앱을 만들기 위한 실행 문서 세트다. 기본 구현은 Flutter 단일 코드베이스이며, 서버·회원가입·외부 음성 API 없이 동작하는 경량 앱을 목표로 한다.
+
+## 결론부터
+
+- 앱 코드: Flutter/Dart
+- 음성: Android TextToSpeech, iOS AVSpeechSynthesizer를 감싼 `SpeechEngine`
+- Markdown 처리: AST 파싱 후 의미 단위 발화 세그먼트로 변환
+- 저장: 가져온 `.md` 파일의 앱 내부 복사본 + SQLite 메타데이터
+- 상태 관리: Riverpod
+- 배포: GitHub Actions + fastlane
+- 자동 배포 범위: 태그 생성 시 Google Play Internal + TestFlight
+- 프로덕션 출시: GitHub Environment 승인 후 수동 승격
+- MVP 범위: 포그라운드 재생. 화면 잠금·백그라운드 연속 재생과 잠금 화면 제어는 실제 기기 검증을 마친 뒤 1.1에서 제공
+
+서버를 먼저 만들지 않는다. 이 앱의 핵심 가치는 문서 가져오기, Markdown을 자연스럽게 읽는 규칙, 안정적인 재생/재개다. 동기화나 클라우드 TTS는 사용자가 생긴 뒤 별도 기능으로 판단한다.
+
+## 현재 개발 상태
+
+- Flutter 3.44.6 / Dart 3.12.2로 `app/` 프로젝트를 초기화했다.
+- Milestone 0의 온디바이스 TTS spike, Milestone 1의 AST 기반 발화 컴파일러, Milestone 2의 `PlaybackSession`, Milestone 3의 문서 가져오기·SQLite 저장소가 들어 있다.
+- 재생 상태 머신은 중복 play 직렬화, pause/resume, 이전/다음 이동, 문서 전환 generation 보호, 1회 오류 재시도, 세그먼트 완료 진행 저장, locale 기본 음성 폴백을 처리한다.
+- 문서 저장소는 최대 5 MiB, 엄격한 UTF-8과 NUL 검증, SHA-256 중복 판정, 원자적 내부 복사, 최근 정렬, 진행 복원, 외부 원본과 분리된 삭제 및 중단된 삭제 복구를 처리한다.
+- Android applicationId와 iOS Bundle ID는 `com.woori.markspeak`로 확정했다.
+- Android Kotlin namespace와 iOS test bundle ID도 같은 식별자 계층으로 통일했다.
+- GitHub 저장소와 Actions 계정은 `dldnfl1357`을 사용한다.
+
+개발 명령은 `app/`에서 실행한다.
+
+```bash
+flutter pub get
+dart format --output=none --set-exit-if-changed .
+flutter analyze
+flutter test
+flutter build appbundle --debug
+```
+
+## 문서 지도
+
+1. [제품 요구사항](docs/01-requirements.md)
+2. [코드 아키텍처](docs/02-architecture.md)
+3. [개발 및 검증](docs/03-development-and-validation.md)
+4. [스토어 배포 자동화](docs/04-release-automation.md)
+5. [개발 순서와 완료 조건](docs/05-implementation-plan.md)
+6. [리스크 및 의사결정 기록](docs/06-risks-and-decisions.md)
+
+AI 코딩 도구용 파일:
+
+- `AGENTS.md`: Codex가 자동으로 읽는 저장소 규칙
+- `CLAUDE.md`: `AGENTS.md`를 가져오는 Claude Code 진입점
+- `prompts/start-with-codex.md`: Codex 첫 작업 프롬프트
+- `prompts/start-with-claude-code.md`: Claude Code 첫 작업 프롬프트
+
+## 예상 저장소 구조
+
+이 문서 폴더 자체를 새 Git 저장소로 사용하고 Flutter 앱은 `app/` 아래에 생성한다. 문서를 보존하면서 초기화하기 위한 구조다.
+
+```text
+markdown-voice/
+├── AGENTS.md
+├── CLAUDE.md
+├── README.md
+├── docs/
+├── prompts/
+├── app/                    # flutter create로 생성
+├── fastlane/               # 공통 Fastfile, 선택 사항
+└── .github/workflows/      # CI 및 배포
+```
+
+## 시작 방법
+
+### Codex
+
+1. 이 폴더에서 Git 저장소를 만든다.
+2. Codex CLI를 실행한다.
+3. `prompts/start-with-codex.md` 내용을 첫 프롬프트로 전달한다.
+
+```bash
+git init
+codex
+```
+
+Codex는 저장소 루트의 `AGENTS.md`를 자동으로 읽는다. 공식 문서도 `AGENTS.md`를 저장소의 지속적인 빌드·검증·리뷰 지침으로 권장한다.
+
+### Claude Code
+
+1. 이 폴더에서 Git 저장소를 만든다.
+2. Claude Code를 실행한다.
+3. `prompts/start-with-claude-code.md` 내용을 첫 프롬프트로 전달한다.
+
+```bash
+git init
+claude
+```
+
+Claude Code는 `CLAUDE.md`를 읽고, 그 파일에서 `AGENTS.md`를 가져온다. 두 도구에 같은 규칙을 중복 작성하지 않는다.
+
+## 먼저 결정할 값
+
+코딩을 시작하기 전에 아래 값만 실제 값으로 바꾼다.
+
+| 항목 | 예시 | 비고 |
+| --- | --- | --- |
+| 앱 표시 이름 | Markdown Voice | 나중에 변경 가능 |
+| Flutter 프로젝트명 | `markdown_voice` | snake_case |
+| Android applicationId | `com.woori.markspeak` | 출시 후 변경 불가에 가깝다 |
+| iOS Bundle ID | `com.woori.markspeak` | Apple Developer에 등록 |
+| 지원 언어 | 한국어, 영어 | MVP UI는 한국어 우선 |
+| 최소 OS | 프로젝트 생성 시점의 Flutter 지원 범위 | 출시 직전 재확인 |
+
+패키지 ID를 `com.example`로 출시하면 안 된다. 본인 소유 도메인의 역순이나 고유한 식별자를 사용한다.
+
+## 권장 1차 출시 범위
+
+- `.md`, `.markdown` 파일 가져오기
+- 문서 목록, 삭제, 최근 열기
+- Markdown 미리보기
+- 재생/일시정지/정지, 이전/다음 발화 단위 이동
+- 음성·언어·속도 선택
+- 코드 블록 건너뛰기 기본값과 읽기 옵션
+- 문서별 마지막 재생 위치 복원
+- 다크 모드와 기본 접근성
+- Android/iOS 실제 기기 스모크 테스트
+- Play Internal, TestFlight 자동 업로드
+
+다음 기능은 첫 출시에서 제외한다.
+
+- 계정, 서버 동기화, 결제, 광고
+- PDF/EPUB/웹페이지 읽기
+- 생성형 AI 요약 또는 번역
+- 클라우드 TTS
+- 완전한 백그라운드 재생과 잠금 화면 미디어 제어
+
+## 공식 참고 자료
+
+- [Flutter 앱 아키텍처 가이드](https://docs.flutter.dev/app-architecture/guide)
+- [Flutter 테스트 개요](https://docs.flutter.dev/testing/overview)
+- [Flutter Android 릴리스](https://docs.flutter.dev/deployment/android)
+- [Flutter iOS 릴리스](https://docs.flutter.dev/deployment/ios)
+- [Codex AGENTS.md 안내](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
+- [Claude Code CLAUDE.md 안내](https://code.claude.com/docs/en/memory)

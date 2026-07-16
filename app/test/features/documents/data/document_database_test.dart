@@ -1,0 +1,157 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:markdown_voice/features/documents/data/document_database.dart';
+import 'package:markdown_voice/features/documents/domain/document.dart';
+import 'package:markdown_voice/features/documents/domain/document_failure.dart';
+import 'package:markdown_voice/features/playback/domain/playback_progress.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  setUpAll(sqfliteFfiInit);
+
+  test('migrates version 1 data and enforces unique content hashes', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'markspeak-migration-',
+    );
+    addTearDown(() async {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    });
+    final path = p.join(directory.path, 'migration.sqlite3');
+    final versionOne = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onConfigure: (database) => database.execute('PRAGMA foreign_keys = ON'),
+        onCreate: (database, _) async {
+          await _createVersionOneSchema(database);
+        },
+      ),
+    );
+    await versionOne.insert('documents', {
+      'id': 'legacy',
+      'display_name': 'legacy.md',
+      'local_path': 'documents/legacy.md',
+      'content_hash': 'same-hash',
+      'size_bytes': 12,
+      'imported_at': 1000,
+      'last_opened_at': 2000,
+    });
+    await versionOne.close();
+
+    final migrated = await DocumentDatabase.open(
+      path: path,
+      factory: databaseFactoryFfi,
+    );
+    final legacy = await migrated.findDocumentById('legacy');
+    expect(legacy?.encoding, 'utf-8');
+    await expectLater(
+      migrated.insertDocument(
+        Document(
+          id: 'duplicate',
+          displayName: 'duplicate.md',
+          localPath: 'documents/duplicate.md',
+          contentHash: 'same-hash',
+          sizeBytes: 1,
+          importedAt: DateTime.fromMillisecondsSinceEpoch(3000, isUtc: true),
+          lastOpenedAt: DateTime.fromMillisecondsSinceEpoch(3000, isUtc: true),
+        ),
+      ),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'database_write_failed',
+        ),
+      ),
+    );
+    await migrated.close();
+
+    final inspection = await databaseFactoryFfi.openDatabase(path);
+    final versionRows = await inspection.rawQuery('PRAGMA user_version');
+    final version = versionRows.single.values.single as int;
+    expect(version, DocumentDatabase.schemaVersion);
+    final columns = await inspection.rawQuery('PRAGMA table_info(documents)');
+    expect(columns.map((column) => column['name']), contains('encoding'));
+    await inspection.close();
+  });
+
+  test(
+    'progress upsert survives reopen and cascades on document delete',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('markspeak-db-');
+      addTearDown(() async {
+        if (await directory.exists()) {
+          await directory.delete(recursive: true);
+        }
+      });
+      final path = p.join(directory.path, 'progress.sqlite3');
+      var database = await DocumentDatabase.open(
+        path: path,
+        factory: databaseFactoryFfi,
+      );
+      final now = DateTime.utc(2026, 7, 16);
+      await database.insertDocument(
+        Document(
+          id: 'document',
+          displayName: 'document.md',
+          localPath: 'documents/document.md',
+          contentHash: 'hash',
+          sizeBytes: 10,
+          importedAt: now,
+          lastOpenedAt: now,
+        ),
+      );
+      await database.saveProgress(
+        PlaybackProgress(
+          documentId: 'document',
+          segmentIndex: 3,
+          segmentOffset: 7,
+          completed: false,
+          updatedAt: now,
+        ),
+      );
+      await database.close();
+
+      database = await DocumentDatabase.open(
+        path: path,
+        factory: databaseFactoryFfi,
+      );
+      final restored = await database.loadProgress('document');
+      expect(restored?.segmentIndex, 3);
+      expect(restored?.segmentOffset, 7);
+      expect(restored?.updatedAt, now);
+
+      await database.deleteDocument('document');
+      expect(await database.loadProgress('document'), isNull);
+      await database.close();
+    },
+  );
+}
+
+Future<void> _createVersionOneSchema(Database database) async {
+  await database.execute('''
+    CREATE TABLE documents (
+      id TEXT PRIMARY KEY,
+      display_name TEXT NOT NULL,
+      local_path TEXT NOT NULL UNIQUE,
+      content_hash TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      imported_at INTEGER NOT NULL,
+      last_opened_at INTEGER NOT NULL
+    )
+  ''');
+  await database.execute('''
+    CREATE TABLE playback_progress (
+      document_id TEXT PRIMARY KEY
+        REFERENCES documents(id) ON DELETE CASCADE,
+      segment_index INTEGER NOT NULL DEFAULT 0,
+      segment_offset INTEGER NOT NULL DEFAULT 0,
+      completed INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    )
+  ''');
+}
