@@ -10,6 +10,8 @@ Markdown compiler는 UTF-8 크기가 1 MiB 이상이면 AST 파싱, hash, 세그
 
 Riverpod provider가 저장소·파일 선택기·compiler·TTS factory·설정 저장소를 주입한다. 문서 목록은 최근 순서, 가져온 시각, 크기와 이어 들을 위치를 보여 준다. reader는 GitHub Flavored Markdown을 표시하지만 링크를 자동 실행하지 않고, 이미지 URI를 로드하지 않은 채 대체 텍스트만 표시한다. 하단 player bar는 현재 세그먼트, 전체 진행률, 재생 상태와 일치하는 버튼 label을 제공한다. 음성/locale, 속도, 음높이, 코드 블록 정책은 기기 로컬 설정에 저장한다.
 
+reader 본문은 문단마다 읽기 전용 입력 semantics를 만드는 개별 `SelectableText` 대신 정적 Markdown을 하나의 `SelectionArea`로 감싼다. 문서 선택·복사 기능은 유지하면서 화면 리더에는 일반 문서 텍스트로 노출한다. `test/accessibility/accessibility_contract_test.dart`는 빈/채워진 문서 목록, reader light/dark, 설정, 개인정보 화면의 label·Android/iOS tap target·text contrast와 200% 글자 핵심 흐름을 검사한다.
+
 ## 의존성 결정
 
 - `flutter_tts`: Android/iOS 내장 TTS 연결에 필요하며 MIT 라이선스다. plugin API는 `FlutterTtsSpeechEngine` 한 곳에 격리한다.

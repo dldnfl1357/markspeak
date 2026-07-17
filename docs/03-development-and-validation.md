@@ -250,6 +250,20 @@ iOS build는 macOS와 signing 구성이 필요하다. 로컬에서 signing 없�
 
 Flutter의 Accessibility Guideline API를 widget test에 포함하고 실제 화면 리더 테스트를 별도로 한다.
 
+```bash
+flutter test test/accessibility/accessibility_contract_test.dart
+```
+
+자동 계약은 빈/채워진 문서 목록, reader light/dark, 읽기 설정과 개인정보 화면에서 다음을 검사한다.
+
+- `labeledTapTargetGuideline`: 조작 가능한 semantics node의 목적 label
+- `androidTapTargetGuideline`: 최소 48×48 logical pixel
+- `iOSTapTargetGuideline`: 최소 44×44 logical pixel
+- `textContrastGuideline`: Flutter가 평가하는 WCAG text contrast
+- 시스템 글자 크기 200%에서 문서 목록 → reader → 설정 → 개인정보 화면의 핵심 제어 접근과 layout exception 없음
+
+자동 matcher는 실제 focus 순서, 발음, rotor/heading 탐색, TalkBack/VoiceOver가 앱 TTS와 동시에 동작할 때의 audio focus를 증명하지 않는다. 이 항목은 양 플랫폼 실제 기기 QA에서 별도로 확인한다.
+
 ## 10. PR 완료 조건
 
 ```bash

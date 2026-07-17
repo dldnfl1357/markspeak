@@ -187,55 +187,57 @@ final class _MarkdownReader extends StatelessWidget {
 
     final theme = Theme.of(context);
     final baseStyle = MarkdownStyleSheet.fromTheme(theme);
-    return Markdown(
-      key: const Key('markdown-reader'),
-      data: markdown,
-      selectable: true,
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-      styleSheet: baseStyle.copyWith(
-        p: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
-        blockSpacing: 16,
-        h1: theme.textTheme.headlineMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-          height: 1.3,
+    return SelectionArea(
+      child: Markdown(
+        key: const Key('markdown-reader'),
+        data: markdown,
+        selectable: false,
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        styleSheet: baseStyle.copyWith(
+          p: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
+          blockSpacing: 16,
+          h1: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            height: 1.3,
+          ),
+          h2: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            height: 1.35,
+          ),
+          h3: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            height: 1.4,
+          ),
         ),
-        h2: theme.textTheme.headlineSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-          height: 1.35,
-        ),
-        h3: theme.textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          height: 1.4,
-        ),
-      ),
-      imageBuilder: (uri, title, alt) {
-        final description = alt?.trim();
-        final label = description == null || description.isEmpty
-            ? '이미지'
-            : '이미지: $description';
-        return Semantics(
-          image: true,
-          label: label,
-          child: ExcludeSemantics(
-            child: Container(
-              margin: const EdgeInsets.symmetric(vertical: 8),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.image_outlined),
-                  const SizedBox(width: 8),
-                  Flexible(child: Text(label)),
-                ],
+        imageBuilder: (uri, title, alt) {
+          final description = alt?.trim();
+          final label = description == null || description.isEmpty
+              ? '이미지'
+              : '이미지: $description';
+          return Semantics(
+            image: true,
+            label: label,
+            child: ExcludeSemantics(
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.image_outlined),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(label)),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
