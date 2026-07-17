@@ -50,6 +50,7 @@ jobs:
           ruby scripts/test-store-graphics.rb
           ruby scripts/test-store-metadata.rb
           ruby scripts/test-store-screenshots.rb
+          ruby scripts/test-documentation.rb
           ruby scripts/test-requirement-traceability.rb
           ruby scripts/test-sensitive-files.rb
 
