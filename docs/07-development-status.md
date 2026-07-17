@@ -9,7 +9,8 @@
 ## 1. 요약
 
 - 문서 가져오기부터 Markdown 표시, 온디바이스 TTS 재생, 진행 위치 복원까지 MVP 핵심 흐름이 구현됐다.
-- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 79개로 검증했다.
+- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 82개로 검증했다.
+- UTF-8 1 MiB 이상 Markdown 컴파일을 별도 Dart isolate로 분리했고, 결정적 1/5 MiB benchmark와 CI 응답성 예산으로 UI isolate 동기 파싱 재유입을 차단한다.
 - iOS Simulator import 통합 테스트 1개가 외부 원본 파일 import, 앱 내부 복사와 SQLite, AST 발화, fake TTS 완료, 진행 저장, 앱 내부 복사 삭제를 한 흐름으로 검증한다.
 - 별도 store screenshot 통합 테스트가 합성 문서만 사용해 빈 라이브러리, 문서 목록, reader/player, 읽기 설정, 개인정보/지원 화면을 결정적으로 캡처한다. iPhone 6.9-inch 1320×2868과 Android 1080×1920 후보를 플랫폼별 5개 생성·검증했다.
 - Android debug AAB와 iOS Simulator 앱은 로컬에서 빌드된다.
@@ -35,7 +36,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `5d3f5d2` Android store screenshot candidate merge 이후 현재 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `78a8882` large-document compiler responsiveness merge 이후 현재 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -45,10 +46,11 @@
 | Google Play icon 커밋 | `a3b19f8` `feat(release): add Google Play listing icon` |
 | Google Play feature graphic 커밋 | `5782945` `feat(release): add Google Play feature graphic` |
 | Android store screenshot 커밋 | `4b31de1` `feat(release): capture Android store screenshots` |
+| large-document 성능 커밋 | `c0bcfca` `perf(reader): isolate large Markdown compilation` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic과 Android screenshot 후보를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 26개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보와 large-document compiler responsiveness를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 29개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -64,6 +66,7 @@
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 회귀 차단
 - `app/ios/ExportOptions.plist`, `app/ios/Runner.xcodeproj`: readonly match 기반 manual App Store signing 설정
 - `app/integration_test/import_and_play_test.dart`: 실제 SQLite/file adapter와 fake TTS를 잇는 iOS 통합 흐름
+- `app/lib/features/reader/domain/markdown_speech_compiler.dart`, `app/tool/benchmark_large_document.dart`: 1 MiB 이상 isolate 분리, 동일 결과 계약과 1/5 MiB 처리량·이벤트 루프 지연 측정
 - `app/integration_test/store_screenshot_test.dart`, `app/test_driver/store_screenshot_driver.dart`: production 앱 구성과 합성 fixture를 사용하는 결정적 store screenshot 흐름
 - `app/lib/features/about/`, `store/metadata.json`: 앱 내 개인정보/지원 고지와 fail-closed store 문구 초안
 - `scripts/generate-app-icons.swift`, `scripts/test-app-icon-assets.rb`, `store/assets/`: 결정적 아이콘 생성, raster alpha·크기·catalog·adaptive safe-zone 계약, App Store와 Google Play listing 원본
@@ -80,7 +83,7 @@
 | 마일스톤 | 상태 | 구현 근거 | 남은 완료 조건 |
 | --- | --- | --- | --- |
 | 0. 저장소와 위험 제거 | 진행 | Flutter 프로젝트, `com.woori.markspeak`, `SpeechEngine`, `flutter_tts` adapter(플랫폼 연결 계층), TTS spike | Android/iOS 실제 기기에서 한국어·영어 재생과 callback(플랫폼 이벤트 통지) 순서 확인 |
-| 1. Markdown compiler | 완료 | AST 기반 변환, 11개 fixture, 긴 한국어·Unicode·표·코드·HTML/YAML 처리 | 실제 문서 청취 피드백으로 발화 규칙 조정 |
+| 1. Markdown compiler | 완료 | AST 기반 변환, 11개 fixture, 긴 한국어·Unicode·표·코드·HTML/YAML 처리, 1 MiB 이상 isolate와 성능 회귀 게이트 | 실제 문서 청취 피드백과 저사양 기기 5 MiB memory 측정으로 규칙·임계값 조정 |
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장 | 실제 OS callback 지연과 interruption 검증 |
 | 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Simulator 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, 앱 내 개인정보/지원 고지, import-to-completion 통합 테스트 | TalkBack/VoiceOver, 큰 글자, 실제 TTS와 화면 리더 충돌 검증 |
@@ -101,6 +104,7 @@
 - Markdown AST를 제목, 문단, 목록, 인용, 코드, 표, 이미지 대체 텍스트 단위의 발화 세그먼트로 만든다.
 - 링크는 label 또는 host만 읽고 전체 URL은 기본적으로 읽지 않는다.
 - 코드 블록은 기본적으로 건너뛰며 설정에서 원문 읽기로 바꿀 수 있다.
+- UTF-8 1 MiB 이상 입력은 같은 순수 컴파일 함수를 별도 Dart isolate에서 실행해 UI 이벤트 루프를 막지 않는다.
 - reader는 링크를 자동 실행하지 않고 원격 이미지를 불러오지 않는다.
 
 ### 재생과 설정
@@ -117,9 +121,10 @@
 | 검증 | 결과 |
 | --- | --- |
 | Flutter/Dart | Flutter 3.44.6, Dart 3.12.2 |
-| `dart format --output=none --set-exit-if-changed .` | 54개 Dart 파일, 변경 0건 |
+| `dart format --output=none --set-exit-if-changed .` | 55개 Dart 파일, 변경 0건 |
 | `flutter analyze` | 문제 0건 |
-| `flutter test --coverage` | 79개 테스트 통과 |
+| `flutter test --coverage` | 82개 테스트 통과 |
+| large-document compiler 기준값 | Dart 3.12.2에서 1 MiB 10,697 segments/584ms/최대 event-loop 지연 4.5ms, 5 MiB 53,497 segments/2.62s/10.6ms; 5초/250ms 예산 통과 |
 | `flutter test integration_test/import_and_play_test.dart -d <simulator>` | iPhone 17 Pro Max Simulator, iOS 26.5에서 1개 통과 |
 | `flutter test integration_test/store_screenshot_test.dart -d <simulator>` | iPhone 17 Pro Max Simulator, iOS 26.5에서 5개 화면을 포함한 1개 통과 |
 | `flutter build appbundle --debug` | `app-debug.aab` 생성 성공 |
@@ -136,7 +141,7 @@
 | Google Play listing icon | 512×512, 8-bit RGBA, sRGB, 16,429 bytes, alpha 채널 유지·전 픽셀 불투명·full-square 모서리·1024KB 상한 계약과 원본 해상도 육안 검토 통과 |
 | Google Play feature graphic | 결정적 재생성 SHA-256 동일, 1024×500, 8-bit RGB, sRGB, alpha 없음, 39,938 bytes, 중앙 128...896 × 64...436 safe-area 계약과 원본 해상도 육안 검토 통과 |
 | iOS launcher icon | iPhone 17 Pro Simulator Home Screen에서 system mask, label, 소형 가독성 확인 |
-| Android launcher icon | adaptive/legacy resource compile과 debug/release AAB 빌드 통과, 로컬 AVD가 없어 launcher runtime preview는 실제 기기 검증으로 이관 |
+| Android launcher icon | adaptive/legacy resource compile과 debug/release AAB 빌드 통과, 전용 screenshot AVD에서는 launcher surface를 별도 검토하지 않아 실제 기기 검증으로 이관 |
 | store metadata 계약 | ko-KR Google/App Store 필드 길이, 외부 원본 보존, foreground-only 고지, draft privacy 값 통과 |
 | iOS store screenshot 캡처 | production 앱 구성과 합성 fixture로 5개 생성, 각 1320×2868 opaque sRGB RGB PNG와 SHA-256 확인, 원본 해상도 육안 검토 통과 |
 | Android store screenshot 캡처 | Android 15/API 35 Google APIs arm64 Pixel 2 AVD의 실제 Flutter surface에서 5개 생성, 각 1080×1920 opaque sRGB RGB PNG, cold-boot lifecycle과 반복 캡처 SHA-256 동일성, 원본 해상도 육안 검토 통과 |
@@ -158,7 +163,7 @@
 2. Ubuntu 24.04 app quality
    - Flutter 3.44.6, Java 17
    - lockfile 기반 의존성 설치
-   - format, analyze, test coverage
+   - format, analyze, test coverage와 1 MiB compiler 처리량·event-loop 응답성 예산
    - Android signing fail-closed 검사
    - Android debug AAB 빌드
    - 일회용 JKS로 release AAB를 만든 뒤 keystore 제거, 크기 예산과 merged manifest privacy 검사
@@ -194,7 +199,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 | `flutter_tts` iOS Swift Package Manager(SPM) 미지원 | CocoaPods 빌드는 성공하지만 향후 Flutter 경고가 오류가 될 수 있음 | plugin release 추적, iOS adapter 대안 검토 |
 | 실제 TTS callback 미검증 | stop 뒤 늦은 callback, range progress, locale 필드가 기기별로 다를 수 있음 | Android/iOS 실제 기기에서 이벤트 순서 기록 |
 | interruption 미검증 | 전화, 알람, Bluetooth, 다른 오디오에서 상태가 어긋날 수 있음 | 릴리스 후보 실제 기기 QA 수행 |
-| 큰 문서 성능 미측정 | 1 MiB 이상 문서에서 parsing이 UI를 막을 가능성 | cold start, import, 첫 발화 시간과 isolate 필요성 측정 |
+| 큰 문서 실제 기기 memory 미측정 | isolate가 UI 정지는 완화하지만 최대 5 MiB 원문과 53,000여 segment 복사로 저사양 기기 peak memory가 커질 수 있음 | Android/iOS 실제 기기에서 5 MiB import-to-first-speech, peak memory와 종료 여부 기록 |
 | 원격 CI 미실행 | 로컬 성공이 GitHub runner 성공을 보장하지 않음 | GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 로컬 `work`를 비강제 push한 뒤 세 job 확인 |
 | `production` environment 없음 | required reviewer gate가 없어 production workflow가 의도적으로 실패함 | 원격 CI 확인 후 environment와 reviewer를 계정 소유자가 설정 |
 | store signing 미구성 | Internal/TestFlight 설치본을 만들 수 없음 | 계정 소유자가 키, 인증서, profile, API 자격 증명 준비 |
@@ -217,6 +222,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 5. `main` 반영 뒤 GitHub Pages를 게시하고 개인정보처리방침/지원 URL의 외부 HTTP 200을 확인한다.
 6. 계정 설정 후 Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
 7. 실제 store artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
+8. Android/iOS 저사양 실제 기기에서 5 MiB 문서 import-to-first-speech와 peak memory를 기록한다.
 
 ### 계정 소유자가 준비할 작업
 
@@ -258,6 +264,7 @@ flutter pub get --enforce-lockfile
 dart format --output=none --set-exit-if-changed .
 flutter analyze
 flutter test --coverage
+dart run tool/benchmark_large_document.dart --sizes-mib=1,5
 flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
 flutter test integration_test/store_screenshot_test.dart -d <simulator-udid>
 flutter build appbundle --debug
@@ -313,6 +320,7 @@ FLUTTER_BIN=/absolute/path/to/flutter scripts/capture-android-store-screenshots.
 - [x] iOS/App Store, Google Play listing 및 Android legacy·round·adaptive·monochrome 최종 앱 아이콘 적용
 - [x] 합성 fixture store screenshot 자동화와 iOS 6.9-inch·Android 1080×1920 후보 각 5개 생성·계약 검증
 - [x] Google Play 1024×500 feature graphic 후보 생성·계약·원본 검토
+- [x] 1 MiB 이상 Markdown isolate 분리, 동일 결과 테스트와 1/5 MiB 성능 회귀 게이트
 - [ ] 원격 PR CI 통과
 - [ ] Android/iOS 실제 기기 TTS 통과
 - [ ] TalkBack/VoiceOver 핵심 흐름 통과
