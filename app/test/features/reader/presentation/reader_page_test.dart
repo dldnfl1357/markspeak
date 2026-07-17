@@ -198,7 +198,87 @@ void main() {
     expect(engine.configurations.single.voiceId, isNull);
     expect(preferencesStore.preferences.voiceId, isNull);
     expect(preferencesStore.saveCalls, 1);
-    expect(find.textContaining('선택했던 음성을 찾지 못해'), findsOneWidget);
+    expect(find.textContaining('선택했던 음성을 사용할 수 없어'), findsOneWidget);
+  });
+
+  testWidgets(
+    'network-required saved voice falls back and clears the preference',
+    (tester) async {
+      final preferencesStore = MemoryReaderPreferencesStore(
+        const ReaderPreferences(locale: 'ko-KR', voiceId: 'voice.network'),
+      );
+      final engine = FakeSpeechEngine(
+        installedVoices: const [
+          InstalledVoice(
+            id: 'voice.network',
+            name: '온라인 한국어',
+            locale: 'ko-KR',
+            networkRequired: true,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        readerTestApp(
+          documentId: 'document-a',
+          repository: FakeDocumentRepository(documents: [fakeOpenedDocument()]),
+          engine: engine,
+          preferencesStore: preferencesStore,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(engine.configurations.single.voiceId, isNull);
+      expect(preferencesStore.preferences.voiceId, isNull);
+      expect(preferencesStore.saveCalls, 1);
+      expect(find.textContaining('선택했던 음성을 사용할 수 없어'), findsOneWidget);
+    },
+  );
+
+  testWidgets('settings show but disable a network-required voice', (
+    tester,
+  ) async {
+    final engine = FakeSpeechEngine(
+      installedVoices: const [
+        InstalledVoice(id: 'voice.local', name: '오프라인 한국어', locale: 'ko-KR'),
+        InstalledVoice(
+          id: 'voice.network',
+          name: '온라인 한국어',
+          locale: 'ko-KR',
+          networkRequired: true,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      readerTestApp(
+        documentId: 'document-a',
+        repository: FakeDocumentRepository(documents: [fakeOpenedDocument()]),
+        engine: engine,
+        preferencesStore: MemoryReaderPreferencesStore(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('reader-settings')));
+    await tester.pumpAndSettle();
+
+    final localItem = tester.widget<DropdownMenuItem<String>>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is DropdownMenuItem<String> && widget.value == 'voice.local',
+        skipOffstage: false,
+      ),
+    );
+    final networkItem = tester.widget<DropdownMenuItem<String>>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is DropdownMenuItem<String> &&
+            widget.value == 'voice.network',
+        skipOffstage: false,
+      ),
+    );
+    expect(localItem.enabled, isTrue);
+    expect(networkItem.enabled, isFalse);
+    expect(find.textContaining('온라인 필요', skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('valid speech setting bounds open without a slider assertion', (

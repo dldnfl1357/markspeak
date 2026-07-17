@@ -274,7 +274,7 @@ void main() {
   test('an installed configured voice is preserved', () async {
     final harness = _createHarness(
       installedVoices: const [
-        InstalledVoice(id: 'voice.ko', name: 'Korean', locale: 'ko-KR'),
+        InstalledVoice(id: 'voice.ko', name: 'Korean', locale: 'ko_KR'),
       ],
     );
 
@@ -288,6 +288,62 @@ void main() {
     expect(harness.session.state.voiceFallbackApplied, isFalse);
     expect(harness.engine.configurations.single.voiceId, 'voice.ko');
   });
+
+  test('a network-required voice falls back to the locale default', () async {
+    final harness = _createHarness(
+      installedVoices: const [
+        InstalledVoice(
+          id: 'voice.network',
+          name: 'Network Korean',
+          locale: 'ko-KR',
+          networkRequired: true,
+        ),
+      ],
+    );
+
+    await harness.open(
+      voiceConfiguration: const VoiceConfiguration(
+        locale: 'ko-KR',
+        voiceId: 'voice.network',
+        speechRate: 0.7,
+        pitch: 1.2,
+        volume: 0.8,
+      ),
+    );
+
+    expect(harness.session.state.status, PlaybackStatus.ready);
+    expect(harness.session.state.voiceFallbackApplied, isTrue);
+    final configured = harness.engine.configurations.single;
+    expect(configured.voiceId, isNull);
+    expect(configured.locale, 'ko-KR');
+    expect(configured.speechRate, 0.7);
+    expect(configured.pitch, 1.2);
+    expect(configured.volume, 0.8);
+  });
+
+  test(
+    'a voice from another locale falls back to the requested locale',
+    () async {
+      final harness = _createHarness(
+        installedVoices: const [
+          InstalledVoice(id: 'voice.ko', name: 'Korean', locale: 'ko_KR'),
+        ],
+      );
+
+      await harness.open(
+        voiceConfiguration: const VoiceConfiguration(
+          locale: 'en-US',
+          voiceId: 'voice.ko',
+        ),
+      );
+
+      expect(harness.session.state.status, PlaybackStatus.ready);
+      expect(harness.session.state.voiceFallbackApplied, isTrue);
+      final configured = harness.engine.configurations.single;
+      expect(configured.voiceId, isNull);
+      expect(configured.locale, 'en-US');
+    },
+  );
 
   test('an unexpected cancellation leaves the session paused', () async {
     final harness = _createHarness();

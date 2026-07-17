@@ -150,6 +150,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 - 한 세그먼트 실패는 한 번만 재시도 후 error
 - 마지막 세그먼트 완료 시 completed와 progress 저장
 - 음성이 사라졌을 때 locale 기본 음성 폴백
+- 저장 음성이 network 연결을 요구하거나 현재 locale과 다를 때 선택을 지우고 locale 기본 음성으로 폴백
 
 ### 5.3 파일 처리 필수 테스트
 

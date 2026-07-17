@@ -26,6 +26,21 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
   Future<void> configure(VoiceConfiguration configuration) async {
     _ensureActive();
     try {
+      final voiceId = configuration.voiceId;
+      _PluginVoice? selectedVoice;
+      if (voiceId != null) {
+        if (!_pluginVoices.containsKey(voiceId)) {
+          await getInstalledVoices();
+        }
+        selectedVoice = _pluginVoices[voiceId];
+        if (selectedVoice == null ||
+            selectedVoice.voice.networkRequired ||
+            _normalizedLocale(selectedVoice.voice.locale) !=
+                _normalizedLocale(configuration.locale)) {
+          throw const SpeechEngineException('voice_unavailable');
+        }
+      }
+
       _requirePluginSuccess(
         await _plugin.setLanguage(configuration.locale),
         code: 'voice_unavailable',
@@ -43,17 +58,9 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
         code: 'configuration_failed',
       );
 
-      final voiceId = configuration.voiceId;
-      if (voiceId != null) {
-        if (!_pluginVoices.containsKey(voiceId)) {
-          await getInstalledVoices();
-        }
-        final voice = _pluginVoices[voiceId];
-        if (voice == null) {
-          throw const SpeechEngineException('voice_unavailable');
-        }
+      if (selectedVoice != null) {
         _requirePluginSuccess(
-          await _plugin.setVoice(voice.configuration),
+          await _plugin.setVoice(selectedVoice.configuration),
           code: 'voice_unavailable',
         );
       }
@@ -254,6 +261,10 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
   static bool _readBoolean(Object? value) {
     final normalized = value?.toString().trim().toLowerCase();
     return value == true || normalized == 'true' || normalized == '1';
+  }
+
+  static String _normalizedLocale(String locale) {
+    return locale.trim().replaceAll('_', '-').toLowerCase();
   }
 
   static bool _hasPluginFeature(Object? value, String feature) {
