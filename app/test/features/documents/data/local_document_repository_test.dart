@@ -620,6 +620,61 @@ void main() {
     },
   );
 
+  test('startup recovers a part file retained after cleanup failure', () async {
+    await repository.close();
+    final path = p.join(root.path, 'test.sqlite3');
+    database = await DocumentDatabase.open(
+      path: path,
+      factory: databaseFactoryFfi,
+    );
+    final failingFileStore = IoDocumentFileStore(
+      rootDirectory: root,
+      moveFile: (source, destination) async {
+        throw FileSystemException('simulated move failure', destination);
+      },
+      cleanupTemporaryFile: (file) async {
+        throw FileSystemException('simulated cleanup failure', file.path);
+      },
+    );
+    repository = LocalDocumentRepository(
+      metadataStore: database,
+      fileStore: failingFileStore,
+      idGenerator: () => 'cleanup-id',
+      clock: () => now,
+    );
+
+    await expectLater(
+      repository.importSource(
+        _MemoryDocumentSource.text('cleanup.md', '복구할 임시 파일'),
+      ),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'file_write_failed',
+        ),
+      ),
+    );
+    final temporary = File(
+      p.join(root.path, 'documents', 'cleanup-id.md.part'),
+    );
+    expect(await temporary.exists(), isTrue);
+    expect(await repository.listDocuments(), isEmpty);
+
+    await repository.close();
+    database = await DocumentDatabase.open(
+      path: path,
+      factory: databaseFactoryFfi,
+    );
+    repository = await LocalDocumentRepository.open(
+      metadataStore: database,
+      fileStore: IoDocumentFileStore(rootDirectory: root),
+    );
+
+    expect(await temporary.exists(), isFalse);
+    expect(await repository.listDocuments(), isEmpty);
+  });
+
   test('corrupt metadata aborts recovery without deleting its file', () async {
     final imported = await repository.importSource(
       _MemoryDocumentSource.text('corrupt.md', '보존할 내부 복사본'),

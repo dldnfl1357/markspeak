@@ -255,6 +255,75 @@ void main() {
     );
   });
 
+  test(
+    'a cleanup failure preserves the replacement error and destination',
+    () async {
+      await store.writeAtomically('documents/id.md', const [1, 2, 3]);
+      final failingStore = IoDocumentFileStore(
+        rootDirectory: root,
+        moveFile: (source, destination) async {
+          throw FileSystemException('simulated replace failure', destination);
+        },
+        cleanupTemporaryFile: (file) async {
+          throw FileSystemException('simulated cleanup failure', file.path);
+        },
+      );
+
+      await expectLater(
+        failingStore.replaceAtomically('documents/id.md', const [4, 5]),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'file_replace_failed',
+          ),
+        ),
+      );
+
+      expect(await store.readBounded('documents/id.md', maximumBytes: 3), [
+        1,
+        2,
+        3,
+      ]);
+      expect(
+        await File(p.join(root.path, 'documents', 'id.md.part')).readAsBytes(),
+        [4, 5],
+      );
+    },
+  );
+
+  test('a cleanup failure does not mask an app-owned move error', () async {
+    final failingStore = IoDocumentFileStore(
+      rootDirectory: root,
+      moveFile: (source, destination) async {
+        throw const DocumentStorageFailure('file_move_rejected');
+      },
+      cleanupTemporaryFile: (file) async {
+        throw FileSystemException('simulated cleanup failure', file.path);
+      },
+    );
+
+    await expectLater(
+      failingStore.writeAtomically('documents/id.md', const [1, 2, 3]),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'file_move_rejected',
+        ),
+      ),
+    );
+
+    expect(
+      await File(p.join(root.path, 'documents', 'id.md')).exists(),
+      isFalse,
+    );
+    expect(
+      await File(p.join(root.path, 'documents', 'id.md.part')).readAsBytes(),
+      [1, 2, 3],
+    );
+  });
+
   test('a move failure removes the fully written temporary file', () async {
     final failingStore = IoDocumentFileStore(
       rootDirectory: root,
