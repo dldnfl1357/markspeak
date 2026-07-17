@@ -45,9 +45,18 @@ flutter test
 flutter build appbundle --debug
 ```
 
+CI는 추가로 iOS Simulator build와 Android release signing의 fail-closed 동작을 검증한다.
+
+```bash
+flutter build ios --simulator --debug
+cd ..
+bash scripts/check-android-release-signing.sh
+```
+
 ## 3. 브랜치와 변경 단위
 
-- `main`: 언제든 빌드 가능한 상태
+- `main`: 출시 후보를 유지하는 언제든 빌드 가능한 상태
+- `work`: 검증을 마친 개발 사이클을 통합하는 기준선. 기능 브랜치는 최신 `work`에서 만들고 검증 뒤 다시 `work`에 병합한다.
 - `feature/<short-name>`: 기능 개발
 - `fix/<short-name>`: 결함 수정
 - `release/<version>`: 스토어 제출 안정화가 필요할 때만 사용
@@ -246,6 +255,7 @@ flutter build appbundle --debug
 - 새 동작에 테스트가 있음
 - 사용자 동작이나 설계가 바뀌면 docs도 갱신
 - plugin 변경이면 Android/iOS 최소 1회 빌드
+- release 설정 변경이면 `bash scripts/check-android-release-signing.sh` 통과
 - 임시 TODO에 이슈 번호 또는 명확한 이유가 있음
 - secret, keystore, `.p8`, `.p12`, provisioning profile이 Git에 없음
 

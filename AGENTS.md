@@ -13,6 +13,8 @@ The source of truth is:
 5. `docs/05-implementation-plan.md`
 6. `docs/06-risks-and-decisions.md`
 
+The current implementation snapshot and handoff is `docs/07-development-status.md`. It records point-in-time evidence and does not override the sources of truth above.
+
 If code and docs disagree, stop and surface the conflict. Do not silently change product scope.
 
 ## Scope constraints

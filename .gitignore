@@ -1,1 +1,10 @@
 .DS_Store
+
+# Mobile release signing material
+app/android/key.properties
+app/android/keystore/
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision

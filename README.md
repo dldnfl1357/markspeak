@@ -23,9 +23,13 @@ Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS �
 - 재생 상태 머신은 중복 play 직렬화, pause/resume, 이전/다음 이동, 문서 전환 generation 보호, 1회 오류 재시도, 세그먼트 완료 진행 저장, locale 기본 음성 폴백을 처리한다.
 - 문서 저장소는 최대 5 MiB, 엄격한 UTF-8과 NUL 검증, SHA-256 중복 판정, 원자적 내부 복사, 최근 정렬, 진행 복원, 외부 원본과 분리된 삭제 및 중단된 삭제 복구를 처리한다.
 - 앱 화면은 파일 가져오기·empty/loading/error 상태, 최근 문서와 진행 위치, Markdown 미리보기, 재생 바, 음성·속도·코드 설정, 시스템 다크 모드와 큰 글자 접근성을 제공한다.
+- PR과 `work`/`main` push에서 format, analyze, test coverage, Android debug AAB, iOS Simulator build를 검증하는 GitHub Actions CI가 들어 있다.
+- Android release 빌드는 upload key 설정이 완전할 때만 서명되며, 키 파일이나 값이 하나라도 없으면 debug key로 폴백하지 않고 실패한다.
 - Android applicationId와 iOS Bundle ID는 `com.woori.markspeak`로 확정했다.
 - Android Kotlin namespace와 iOS test bundle ID도 같은 식별자 계층으로 통일했다.
 - GitHub 저장소와 Actions 계정은 `dldnfl1357`을 사용한다.
+
+완료 범위, 검증 근거, 출시 차단 요소와 다음 작업은 [개발 진행 현황](docs/07-development-status.md)에 시점별로 기록한다.
 
 개발 명령은 `app/`에서 실행한다.
 
@@ -37,6 +41,12 @@ flutter test
 flutter build appbundle --debug
 ```
 
+서명 재료가 없는 상태에서 release 빌드가 안전하게 차단되는지는 저장소 루트에서 확인한다.
+
+```bash
+bash scripts/check-android-release-signing.sh
+```
+
 ## 문서 지도
 
 1. [제품 요구사항](docs/01-requirements.md)
@@ -45,6 +55,7 @@ flutter build appbundle --debug
 4. [스토어 배포 자동화](docs/04-release-automation.md)
 5. [개발 순서와 완료 조건](docs/05-implementation-plan.md)
 6. [리스크 및 의사결정 기록](docs/06-risks-and-decisions.md)
+7. [개발 진행 현황](docs/07-development-status.md)
 
 AI 코딩 도구용 파일:
 
