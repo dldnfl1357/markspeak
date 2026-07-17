@@ -162,7 +162,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 
 - 경로 traversal 문자가 있는 파일명 정규화
 - 동일 이름의 다른 파일 충돌 없음
-- SHA-256이 같은 파일 중복 정책
+- SHA-256이 같은 파일은 기존 문서를 재사용하고, 내부 복사본이 유실됐으면 검증된 재입력으로 atomic 복원한 뒤 성공하며 복원 실패 시 metadata·최근 열람 시각을 유지
 - 복사 중 오류 시 임시 파일 정리
 - DB transaction 실패 시 고아 파일 정리
 - 프로세스 종료로 남은 safe-ID `.md.part`와 metadata 없는 `.md`는 시작 시 정리하고 metadata가 있는 완성본과 예상 밖 entity는 유지

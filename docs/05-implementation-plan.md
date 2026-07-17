@@ -72,7 +72,7 @@
 
 ## Milestone 3. 파일과 문서 라이브러리
 
-현재 상태: 앱 내부 atomic copy, SQLite schema version 2와 migration, 중복 hash, 최근 정렬, 진행 복원과 중단된 import/delete 복구를 구현했다. 시작 시 safe ID의 `.md.part`와 metadata 없는 `.md`만 staging 삭제하고 정상 내부 복사본과 예상 밖 entity는 유지한다. document/progress write model은 storage layout과 음수 범위를 mutation 전에 검증한다. authoritative document row는 ID/경로/표시명/hash/크기/timestamp/encoding을 검증하고 손상 시 읽기와 복구를 fail-closed해 row와 내부 파일을 보존한다. 삭제는 metadata 제거를 논리적 commit point로 사용해 이전 실패는 파일을 rollback하고 이후 staged 파일 정리 실패는 다음 시작에서 마무리한다. 파일 adapter는 앱 지원 디렉터리 아래의 symbolic link 구성요소를 모든 읽기·쓰기·삭제·복구 경로에서 거부해 외부 경로를 따라가지 않는다. repository/database close는 시작 뒤 새 작업을 차단하면서 backend 종료 완료를 별도로 추적해 실패한 물리 정리를 재시도하고 동시 database close를 한 작업으로 합친다. 저장된 progress는 domain 변환 전에 ID·타입·음수 범위·completed 값·timestamp를 검증하며, 손상된 파생 row는 문서와 내부 복사본을 유지한 채 처음부터 재생으로 폴백하고 다음 정상 저장으로 복구한다.
+현재 상태: 앱 내부 atomic copy, SQLite schema version 2와 migration, 중복 hash, 최근 정렬, 진행 복원과 중단된 import/delete 복구를 구현했다. 같은 hash를 다시 가져올 때 기존 내부 복사본이 유실됐으면 검증된 새 입력으로 기존 경로를 atomic 복원한 뒤에만 중복 성공과 최근 열람 갱신을 완료한다. 시작 시 safe ID의 `.md.part`와 metadata 없는 `.md`만 staging 삭제하고 정상 내부 복사본과 예상 밖 entity는 유지한다. document/progress write model은 storage layout과 음수 범위를 mutation 전에 검증한다. authoritative document row는 ID/경로/표시명/hash/크기/timestamp/encoding을 검증하고 손상 시 읽기와 복구를 fail-closed해 row와 내부 파일을 보존한다. 삭제는 metadata 제거를 논리적 commit point로 사용해 이전 실패는 파일을 rollback하고 이후 staged 파일 정리 실패는 다음 시작에서 마무리한다. 파일 adapter는 앱 지원 디렉터리 아래의 symbolic link 구성요소를 모든 읽기·쓰기·삭제·복구 경로에서 거부해 외부 경로를 따라가지 않는다. repository/database close는 시작 뒤 새 작업을 차단하면서 backend 종료 완료를 별도로 추적해 실패한 물리 정리를 재시도하고 동시 database close를 한 작업으로 합친다. 저장된 progress는 domain 변환 전에 ID·타입·음수 범위·completed 값·timestamp를 검증하며, 손상된 파생 row는 문서와 내부 복사본을 유지한 채 처음부터 재생으로 폴백하고 다음 정상 저장으로 복구한다.
 
 작업:
 
@@ -84,7 +84,7 @@
 
 권장 중복 정책:
 
-- 같은 hash가 이미 있으면 “이미 가져온 문서 열기”를 기본 동작으로 한다.
+- 같은 hash가 이미 있으면 “이미 가져온 문서 열기”를 기본 동작으로 한다. 내부 복사본이 유실됐으면 검증된 재입력으로 복원한 뒤 기존 문서를 연다.
 - 동일 파일명인데 내용이 다르면 별도 UUID/내부 파일명으로 보관한다.
 
 완료 조건:

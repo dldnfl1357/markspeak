@@ -104,6 +104,61 @@ void main() {
     );
   });
 
+  test('reimport repairs a missing internal copy before reuse', () async {
+    final first = await repository.importSource(
+      _MemoryDocumentSource.text('first.md', '복구할 같은 내용'),
+    );
+    final internalCopy = File(
+      p.joinAll([root.path, ...p.posix.split(first.document.localPath)]),
+    );
+    await internalCopy.delete();
+    now = DateTime.utc(2026, 7, 16, 11);
+
+    final duplicate = await repository.importSource(
+      _MemoryDocumentSource.text('replacement.markdown', '복구할 같은 내용'),
+    );
+
+    expect(duplicate.alreadyImported, isTrue);
+    expect(duplicate.document.id, first.document.id);
+    expect(duplicate.document.lastOpenedAt, now);
+    expect(await internalCopy.readAsString(), '복구할 같은 내용');
+    expect(
+      (await repository.openDocument(first.document.id)).markdown,
+      '복구할 같은 내용',
+    );
+    expect(await repository.listDocuments(), hasLength(1));
+  });
+
+  test('failed reimport repair does not advance document recency', () async {
+    final first = await repository.importSource(
+      _MemoryDocumentSource.text('first.md', '복구 실패 내용'),
+    );
+    final internalCopy = File(
+      p.joinAll([root.path, ...p.posix.split(first.document.localPath)]),
+    );
+    await internalCopy.delete();
+    fileStore.failWriteAtomically = true;
+    now = DateTime.utc(2026, 7, 16, 11);
+
+    await expectLater(
+      repository.importSource(
+        _MemoryDocumentSource.text('replacement.md', '복구 실패 내용'),
+      ),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'file_write_failed',
+        ),
+      ),
+    );
+
+    final retained = (await repository.listDocuments()).single;
+    expect(retained.id, first.document.id);
+    expect(retained.lastOpenedAt, first.document.lastOpenedAt);
+    expect(await internalCopy.exists(), isFalse);
+  });
+
   test(
     'same name with different content creates separate internal files',
     () async {
@@ -569,6 +624,7 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
 
   final DocumentFileStore _delegate;
   bool failCommitDelete = false;
+  bool failWriteAtomically = false;
 
   @override
   Future<void> commitDelete(StagedDocumentDeletion deletion) {
@@ -606,6 +662,9 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
 
   @override
   Future<void> writeAtomically(String relativePath, List<int> bytes) {
+    if (failWriteAtomically) {
+      throw const DocumentStorageFailure('file_write_failed');
+    }
     return _delegate.writeAtomically(relativePath, bytes);
   }
 }
