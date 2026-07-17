@@ -337,6 +337,123 @@ void main() {
       }
     },
   );
+
+  test('invalid document writes are rejected before mutation', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'markspeak-invalid-document-write-',
+    );
+    addTearDown(() async {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    });
+    final database = await DocumentDatabase.open(
+      path: p.join(directory.path, 'documents.sqlite3'),
+      factory: databaseFactoryFfi,
+    );
+    addTearDown(database.close);
+    final now = DateTime.utc(2026, 7, 16);
+    final invalidDocuments = [
+      Document(
+        id: '../document',
+        displayName: 'document.md',
+        localPath: 'documents/document.md',
+        contentHash: _contentHash,
+        sizeBytes: 10,
+        importedAt: now,
+        lastOpenedAt: now,
+      ),
+      Document(
+        id: 'document',
+        displayName: '../document.md',
+        localPath: 'documents/document.md',
+        contentHash: _contentHash,
+        sizeBytes: 10,
+        importedAt: now,
+        lastOpenedAt: now,
+      ),
+      Document(
+        id: 'document',
+        displayName: 'document.md',
+        localPath: 'documents/other.md',
+        contentHash: _contentHash,
+        sizeBytes: 10,
+        importedAt: now,
+        lastOpenedAt: now,
+      ),
+      Document(
+        id: 'document',
+        displayName: 'document.md',
+        localPath: 'documents/document.md',
+        contentHash: 'not-a-sha256',
+        sizeBytes: 10,
+        importedAt: now,
+        lastOpenedAt: now,
+      ),
+      Document(
+        id: 'document',
+        displayName: 'document.md',
+        localPath: 'documents/document.md',
+        contentHash: _contentHash,
+        sizeBytes: 10,
+        importedAt: now,
+        lastOpenedAt: now,
+        encoding: 'utf-16',
+      ),
+    ];
+
+    for (final document in invalidDocuments) {
+      await expectLater(
+        database.insertDocument(document),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'database_invalid_document',
+          ),
+        ),
+      );
+    }
+
+    expect(await database.listDocuments(), isEmpty);
+  });
+
+  test('invalid progress writes are rejected before mutation', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'markspeak-invalid-progress-write-',
+    );
+    addTearDown(() async {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    });
+    final database = await DocumentDatabase.open(
+      path: p.join(directory.path, 'progress.sqlite3'),
+      factory: databaseFactoryFfi,
+    );
+    addTearDown(database.close);
+
+    await expectLater(
+      database.saveProgress(
+        PlaybackProgress(
+          documentId: '../document',
+          segmentIndex: 0,
+          segmentOffset: 0,
+          completed: false,
+          updatedAt: DateTime.utc(2026, 7, 16),
+        ),
+      ),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'database_invalid_progress',
+        ),
+      ),
+    );
+
+    expect(await database.loadProgress('../document'), isNull);
+  });
 }
 
 const _contentHash =

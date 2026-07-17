@@ -71,6 +71,7 @@
 - 사용자가 고른 파일을 앱 전용 저장소로 복사한다.
 - 시작 시 앱이 생성할 수 있는 safe-ID import artifact만 metadata와 대조해 중단된 임시 파일과 orphan 완성본을 정리한다.
 - authoritative document metadata가 storage layout 계약을 위반하면 자동 삭제·격리하지 않고 명시적으로 실패해 내부 복사본을 보존한다.
+- document/progress write model도 같은 storage layout 계약을 SQLite mutation 전에 검증한다.
 - 앱 지원 디렉터리 아래의 읽기·쓰기·삭제·복구 경로에서 symbolic link 구성요소를 거부한다.
 - 삭제는 파일 staging 뒤 metadata 제거를 논리적 commit point로 삼고, 이후 물리 정리 실패는 다음 시작에서 재시도한다.
 
