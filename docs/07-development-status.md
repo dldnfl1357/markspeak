@@ -9,7 +9,7 @@
 ## 1. 요약
 
 - 문서 가져오기부터 Markdown 표시, 온디바이스 TTS 재생, 진행 위치 복원까지 MVP 핵심 흐름이 구현됐다.
-- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 137개로 검증했다.
+- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 139개로 검증했다.
 - UTF-8 1 MiB 이상 Markdown 컴파일을 별도 Dart isolate로 분리했고, 결정적 1/5 MiB benchmark와 CI 응답성 예산으로 UI isolate 동기 파싱 재유입을 차단한다.
 - Android release candidate의 process-cold Activity 표시 `TotalTime`을 기본 5회 측정해 median·최악값을 기록하는 도구를 추가했다. debug·미설치·비정상 timing은 실패시키고 Emulator와 실제 기기 근거를 구분한다. 이 값은 문서 목록 준비 완료가 아니므로 NFR-001 실제 기기 QA를 대체하지 않는다.
 - 빈/채워진 문서 목록, reader light/dark, 설정과 개인정보 화면은 Flutter의 label·Android/iOS tap target·text contrast 지침을 통과하며 200% 글자 핵심 흐름도 자동 검증한다.
@@ -29,6 +29,7 @@
 - import 중 프로세스가 atomic rename 전후에 종료되면 safe-ID `.md.part` 또는 metadata 없는 `.md`가 영구 잔류하는 문제를 확인했다. repository 시작 시 관리 대상 일반 파일만 metadata snapshot과 대조해 orphan을 staging 삭제하고 정상 복사본과 예상 밖 entity는 유지한다.
 - SQLite document row의 타입은 맞지만 ID/경로/표시명/hash/크기/timestamp/encoding 값이 손상된 경우 release에서 잘못된 문서로 통과할 수 있는 문제를 차단했다. authoritative metadata는 `database_corrupt_document`로 fail-closed하고 row·내부 파일을 자동 삭제하지 않으며, 공통 storage layout이 import와 복구의 ID/경로 규칙을 한곳에서 소유한다.
 - nonempty assert만 통과한 traversal ID, 불일치 경로, 잘못된 hash/encoding Document와 storage ID가 아닌 progress가 SQLite mutation까지 도달하는 문제를 재현했다. insert/upsert 전에 같은 storage layout invariant로 검사해 `database_invalid_document`/`database_invalid_progress`로 거부하고 기존 row를 변경하지 않는다.
+- 같은 hash metadata가 남아 있지만 앱 내부 복사본이 유실된 문서를 다시 가져오면 깨진 기존 항목만 반환하는 문제를 재현했다. 중복 성공 전에 내부 복사본을 확인하고 검증된 재입력을 기존 경로에 atomic 복원하며, 복원 실패 시 최근 열람 시각과 metadata를 유지한다.
 - P0의 FR 12개와 NFR 8개를 자동 test·checker·build 또는 실제 기기 QA에 연결했다. 요구사항 행 digest, ID 누락·중복·순서와 repository-local 근거 경로를 CI 계약으로 고정한다.
 - Git tracked/untracked documentation 18개의 fenced code, local link와 Markdown heading anchor를 CI에서 검사한다. compiler fixture는 의도적으로 malformed Markdown과 미존재 asset을 포함하므로 제품 문서 corpus에서 분리한다.
 - Git 추적 대상의 signing·service-account·environment 파일과 private-key 본문을 차단하고, production Dart logging은 원문·파일명·경로를 포함하지 않는 metadata-only 진단 1곳만 allowlist한다.
@@ -57,7 +58,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `100023d` database write invariants merge 이후 현재 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `5ccb5b7` duplicate import copy recovery merge 이후 현재 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -90,10 +91,11 @@
 | 중단 import 복구 커밋 | `e18612e` `fix(storage): recover interrupted imports` |
 | 손상 document metadata 보호 커밋 | `3ab6eab` `fix(storage): reject corrupt document metadata` |
 | DB write invariant 커밋 | `65ec926` `fix(storage): validate database write models` |
+| 중복 import 복사본 복구 커밋 | `5e3a205` `fix(storage): repair missing duplicate copies` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard와 database write invariants를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 95개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants와 duplicate import copy recovery를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 98개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -115,7 +117,7 @@
 - `app/lib/features/documents/data/document_database.dart`, `app/test/features/documents/data/document_database_test.dart`: schema migration, progress cascade·재개방, document/progress mutation 전 write invariant, authoritative document row fail-closed 검증, 손상 progress row 격리/self-heal, close 실패 재시도·동시 호출 병합 계약
 - `app/lib/features/documents/data/document_storage_layout.dart`: import ID, 내부 상대 경로, artifact 이름과 metadata 경로가 공유하는 단일 storage layout 계약
 - `app/lib/features/documents/data/document_file_store.dart`, `app/test/features/documents/data/document_file_store_test.dart`: lexical containment와 기존 하위 경로 symbolic link 거부, managed import artifact 열거, atomic 임시 파일·삭제 staging/rollback/commit의 앱 저장소 경계 계약
-- `app/lib/features/documents/data/local_document_repository.dart`, 관련 repository 테스트: 중단 import artifact와 delete staging 복구, metadata 삭제 전 rollback, 삭제 commit 뒤 staged 파일 정리 실패의 논리 성공, close 실패 뒤 접근 차단·재시도 계약
+- `app/lib/features/documents/data/local_document_repository.dart`, 관련 repository 테스트: 같은 hash 재입력 시 유실된 내부 복사본의 선복구, 중단 import artifact와 delete staging 복구, metadata 삭제 전 rollback, 삭제 commit 뒤 staged 파일 정리 실패의 논리 성공, close 실패 뒤 접근 차단·재시도 계약
 - `app/lib/features/settings/data/shared_preferences_reader_preferences_store.dart`, 관련 unit/integration 테스트: versioned 단일 payload commit, legacy 다중 key 호환 load와 손상/미지원 payload 기본값 폴백 계약
 - `app/lib/core/presentation/error_messages.dart`, `app/test/core/presentation/error_messages_test.dart`: 정규화된 TTS 오류별 행동 가능한 한국어 안내와 알 수 없는 code의 안전한 폴백
 - `docs/09-requirement-traceability.md`, `scripts/test-requirement-traceability.rb`: P0 20개 항목의 자동·수동 근거, 요구사항 digest와 ID·경로 무결성 계약
@@ -142,7 +144,7 @@
 | 0. 저장소와 위험 제거 | 진행 | Flutter 프로젝트, `com.woori.markspeak`, `SpeechEngine`, 설정 거부·network/missing/mismatched voice와 platform 숫자 오류를 app-owned code로 정규화하고 저장 선택을 안전하게 폴백하는 adapter/session, opt-in platform smoke | Android/iOS 실제 기기에서 한국어·영어 재생·가청 출력과 callback 순서 확인 |
 | 1. Markdown compiler | 완료 | AST 기반 변환, 11개 fixture, 긴 한국어·Unicode·표·코드·HTML/YAML 처리, 1 MiB 이상 isolate와 성능 회귀 게이트 | 실제 문서 청취 피드백과 저사양 기기 5 MiB memory 측정으로 규칙·임계값 조정 |
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장, 설정·정지 실패 뒤 unsafe recovery 차단과 재준비, foreground 이탈 pause/no-auto-resume | 실제 OS callback 지연과 lifecycle/interruption 검증 |
-| 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, symbolic link 경로 이탈을 거부하는 atomic copy, SQLite read/write invariant와 authoritative document 검증, 중단 import artifact·손상 progress 격리와 self-heal, metadata commit 기준의 삭제 rollback·지연 정리 복구, 실패 후 재시도 가능한 repository/database close, Android/iOS의 앱 트리 폐기·DB 재개방 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
+| 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 및 유실 내부 복사본 재입력 복구 정책, symbolic link 경로 이탈을 거부하는 atomic copy, SQLite read/write invariant와 authoritative document 검증, 중단 import artifact·손상 progress 격리와 self-heal, metadata commit 기준의 삭제 rollback·지연 정리 복구, 실패 후 재시도 가능한 repository/database close, Android/iOS의 앱 트리 폐기·DB 재개방 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, 동시 import 병합·최신 load·dispose 경합 안전성, Markdown reader, player bar, versioned 단일 payload 음성·속도·음높이·코드 설정, reader 초기화와 설정 적용 중 dispose 취소 안전성, 다크 모드, 앱 내 개인정보/지원 고지, production preferences로 설정·진행을 복원하는 import-to-relaunch-to-completion 통합 테스트, 자동 label/tap target/contrast와 200% 글자 계약 | 실제 TalkBack/VoiceOver focus·발음·rotor와 앱 TTS 충돌 검증 |
 | 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, Android cold-start 측정 도구, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | OAuth scope 갱신 후 원격 CI, 실제 기기 cold-start, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
 
@@ -153,6 +155,7 @@
 - `.md`와 `.markdown` 파일을 시스템 파일 선택기로 가져온다.
 - 최대 5 MiB, 엄격한 UTF-8, NUL byte 차단을 적용한다.
 - SHA-256이 같은 문서는 기존 문서를 다시 열고, 같은 이름의 다른 내용은 별도 문서로 저장한다.
+- 같은 SHA-256의 기존 내부 복사본이 유실됐으면 새로 선택한 검증 완료 입력으로 기존 앱 소유 경로를 atomic 복원한 뒤 문서를 연다.
 - 외부 원본 대신 앱 내부 복사본을 사용한다.
 - 앱 저장소 하위 경로가 symbolic link면 읽기·쓰기·삭제를 거부하고 링크 대상을 따라가지 않는다.
 - 시작할 때 중단된 `.md.part`와 metadata 없는 내부 `.md` orphan만 정리하고 정상 문서와 예상 밖 entity는 유지한다.
@@ -192,7 +195,7 @@
 | Flutter/Dart | Flutter 3.44.6, Dart 3.12.2 |
 | `dart format --output=none --set-exit-if-changed .` | 61개 Dart 파일, 변경 0건 |
 | `flutter analyze` | 문제 0건 |
-| `flutter test` | 137개 테스트 통과 |
+| `flutter test` | 139개 테스트 통과 |
 | `FlutterTtsSpeechEngine` adapter 계약 | Android 문자열 `network_required`의 `0`/`1` 정규화, `notInstalled` 제외, locale·voice·속성·stop 거부, online/locale 불일치 voice의 mutation 전 거부, Android 오류 숫자 정규화와 stop 실패 중 dispose stream 정리를 포함한 12개 통과 |
 | TTS 오류 메시지 계약 | 정규화된 7개 오류 code의 행동 가능한 한국어 안내와 알 수 없는 code의 원문 비노출 폴백 1개 통과 |
 | 재생 실패 복구 계약 | 설정·stop 실패 시 `isPrepared=false`, play/previous/next 차단, 새 open 성공 뒤 복구, session/adapter dispose 실패 중 stream 종료를 state machine unit 3개·adapter unit 2개·widget 1개로 검증 |
@@ -208,6 +211,7 @@
 | 중단 import artifact 복구 계약 | file adapter가 safe-ID `.md`/`.md.part` 일반 파일만 결정적으로 열거하고 예상 밖 파일·디렉터리·link를 제외하는 unit 1개, repository가 metadata가 있는 완성본을 유지하면서 orphan 완성본·임시 파일을 staging 정리하는 unit 1개 통과 |
 | 손상 document metadata 보호 계약 | 실제 SQLite document row의 invalid ID, 빈/경로 포함 표시명, traversal/ID 불일치 경로, 잘못된 hash, 음수 크기, 비정수·범위 밖 timestamp, 비-UTF-8 encoding 10종이 `database_corrupt_document`로 실패하고 row를 보존하는 DB unit 1개, 시작 복구가 대응 내부 파일을 삭제하지 않는 repository unit 1개 통과 |
 | DB write invariant 계약 | traversal ID, 경로 포함 표시명, ID 불일치 local path, 비-SHA-256 hash, 비-UTF-8 encoding Document 5종이 `database_invalid_document`로 mutation 0건, storage ID가 아닌 progress가 `database_invalid_progress`로 row 0건인 실제 SQLite unit 2개 통과 |
+| 중복 import 복사본 복구 계약 | 같은 hash metadata의 내부 복사본을 삭제한 뒤 재입력하면 기존 ID·metadata를 재사용하면서 파일을 atomic 복원하고 열 수 있으며, 복원 실패를 주입하면 storage failure를 반환하고 기존 최근 열람 시각·metadata를 유지하는 repository unit 2개 통과. 수정 전 재입력 성공 직후 `PathNotFoundException` 재현 확인 |
 | P0 요구사항 추적성 계약 | FR 12개·NFR 8개의 digest, ID 누락·중복·순서, 자동/수동 근거와 repository-local 경로 검사 통과 |
 | Markdown 문서 무결성 계약 | fixture를 제외한 Git Markdown 18개의 code fence·local link·heading anchor 통과. 임시 probe의 unclosed fence, missing file, missing anchor를 각각 의도대로 거부한 뒤 probe 제거 |
 | 민감정보·logging 계약 | 224개 Git 추적 경로 중 183개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
@@ -221,7 +225,7 @@
 | opt-in platform TTS smoke — iOS | iPhone 17 Pro Simulator, iOS 26.5에서 비네트워크 영어 stop과 한국어·영어 완료 callback 2개 통과. 가청 출력과 실제 기기 통과를 의미하지 않음 |
 | opt-in platform TTS smoke — Android | Android 15/API 35 Google APIs arm64 AVD에서 비네트워크 영어 stop 1개 통과, 영어 완료 뒤 한국어는 1회 재시도까지 `speech_service_unavailable`로 실패. Google TTS logcat의 두 `ERROR_SERVICE(-4)`가 app-owned code로 정규화됨을 확인하고 실제 Android 기기 검증으로 이관 |
 | `flutter build appbundle --debug` | `app-debug.aab` 생성 성공 |
-| `flutter build ios --simulator --debug` | `Runner.app` 생성 성공 |
+| `flutter build ios --simulator --debug` | Android 빌드 종료 뒤 단독 실행해 `Runner.app` 생성 성공. 두 Flutter build 동시 실행은 shared ephemeral package 정리 경합을 일으켜 최종 검증에서는 직렬화 |
 | GitHub Actions workflow 구문 | Ruby YAML parser로 workflow 3개·job 9개 parse 통과. 현재 shell에는 `actionlint`가 없어 이번 diff의 actionlint 재실행은 못했으며, 이전 1.7.12 통과는 변경 전 기준선이고 원격 CI는 대기 상태 |
 | release 입력 계약 | stable SemVer, build 번호, rollout, 명시 확인 성공/실패 경우 통과 |
 | Fastlane 설정 | Fastlane 2.237.0 lane parse와 credential/artifact fail-closed 테스트 통과 |
@@ -427,7 +431,7 @@ FLUTTER_BIN=/absolute/path/to/flutter scripts/capture-android-store-screenshots.
 현재 판정은 **출시 불가, 내부 개발 계속 가능**이다.
 
 - [x] MVP 핵심 기능 구현
-- [x] unit/widget 137개, Android 설정·진행 import/relaunch 통합 1개, iOS 기본 통합 2개와 platform callback smoke 2개, analyze, Android debug, iOS Simulator 로컬 통과
+- [x] unit/widget 139개, Android 설정·진행 import/relaunch 통합 1개, iOS 기본 통합 2개와 platform callback smoke 2개, analyze, Android debug, iOS Simulator 로컬 통과
 - [x] Android release signing fail-closed 로컬 검증
 - [x] tag/build/rollout 계약과 Fastlane lane fail-closed 로컬 검증
 - [x] Play Internal/TestFlight 및 required-reviewer production workflow 구현
