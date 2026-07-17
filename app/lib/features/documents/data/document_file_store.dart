@@ -8,6 +8,7 @@ import '../domain/document_failure.dart';
 import 'document_storage_layout.dart';
 
 typedef AtomicFileMove = Future<void> Function(File source, String destination);
+typedef TemporaryFileCleanup = Future<void> Function(File file);
 
 abstract interface class DocumentFileStore {
   static const readLimitExceededCode = 'file_read_limit_exceeded';
@@ -52,14 +53,24 @@ final class IoDocumentFileStore implements DocumentFileStore {
   factory IoDocumentFileStore({
     required Directory rootDirectory,
     AtomicFileMove? moveFile,
+    TemporaryFileCleanup? cleanupTemporaryFile,
   }) {
-    return IoDocumentFileStore._(rootDirectory, moveFile ?? _moveFile);
+    return IoDocumentFileStore._(
+      rootDirectory,
+      moveFile ?? _moveFile,
+      cleanupTemporaryFile ?? _deleteIfPresent,
+    );
   }
 
-  const IoDocumentFileStore._(this._rootDirectory, this._moveFileOperation);
+  const IoDocumentFileStore._(
+    this._rootDirectory,
+    this._moveFileOperation,
+    this._temporaryFileCleanupOperation,
+  );
 
   final Directory _rootDirectory;
   final AtomicFileMove _moveFileOperation;
+  final TemporaryFileCleanup _temporaryFileCleanupOperation;
 
   static Future<IoDocumentFileStore> inApplicationSupportDirectory() async {
     final directory = await getApplicationSupportDirectory();
@@ -108,20 +119,27 @@ final class IoDocumentFileStore implements DocumentFileStore {
         throw const DocumentStorageFailure('file_collision');
       }
       if (await temporary.exists()) {
-        await temporary.delete();
+        await _temporaryFileCleanupOperation(temporary);
       }
       await temporary.writeAsBytes(bytes, flush: true);
       await _moveFileOperation(temporary, destination.path);
     } on DocumentFailure {
-      if (temporary != null) {
-        await _deleteIfPresent(temporary);
-      }
+      await _cleanupTemporaryBestEffort(temporary);
       rethrow;
     } catch (_) {
-      if (temporary != null) {
-        await _deleteIfPresent(temporary);
-      }
+      await _cleanupTemporaryBestEffort(temporary);
       throw DocumentStorageFailure(failureCode);
+    }
+  }
+
+  Future<void> _cleanupTemporaryBestEffort(File? temporary) async {
+    if (temporary == null) {
+      return;
+    }
+    try {
+      await _temporaryFileCleanupOperation(temporary);
+    } catch (_) {
+      // Managed .part files remain recoverable by repository startup.
     }
   }
 
