@@ -283,6 +283,7 @@ CREATE TABLE playback_progress (
 - `PRAGMA foreign_keys = ON`을 연결마다 적용한다.
 - `user_version`으로 schema version을 관리한다.
 - migration은 단위 테스트하고, 실패 시 DB 파일을 자동 삭제하지 않는다.
+- `playback_progress`는 원문이 아닌 재생 편의용 파생 데이터다. row를 domain model로 만들기 전에 document ID, 정수 타입, 음수가 아닌 index/offset, `completed`의 0/1 값과 timestamp 변환 가능성을 검증한다. 유효하지 않으면 문서 metadata나 내부 파일을 삭제하지 않고 progress만 없는 것으로 취급해 처음부터 재생하며, 다음 정상 progress 저장이 같은 row를 덮어쓴다.
 - 설정은 소수의 scalar 값이면 `shared_preferences`를 사용할 수 있다. 문서/진행 위치는 SQLite에 둔다.
 
 ## 7. 오류 모델

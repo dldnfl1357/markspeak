@@ -72,6 +72,8 @@
 
 ## Milestone 3. 파일과 문서 라이브러리
 
+현재 상태: 앱 내부 atomic copy, SQLite schema version 2와 migration, 중복 hash, 최근 정렬, 진행 복원과 중단된 삭제 복구를 구현했다. 저장된 progress는 domain 변환 전에 ID·타입·음수 범위·completed 값·timestamp를 검증하며, 손상된 파생 row는 문서와 내부 복사본을 유지한 채 처음부터 재생으로 폴백하고 다음 정상 저장으로 복구한다.
+
 작업:
 
 - file picker, UTF-8/크기 검증
