@@ -16,6 +16,7 @@
 - PR CI, Android release signing의 fail-closed 경로, 잠긴 Fastlane, stable tag 기반 Play Internal/TestFlight workflow와 승인형 production 승격 workflow를 로컬 `work`에 병합하고 검증했다.
 - 앱 안의 개인정보/지원 안내, 한국어·영어 정적 개인정보처리방침과 지원 페이지, ko-KR store 문구 초안, release artifact 크기 및 Android/iOS privacy 회귀 게이트를 구현했다.
 - 글자 없는 문서·음성 파동 앱 아이콘을 단일 CoreGraphics 소스에서 생성하고 iOS 전체 catalog, Android legacy·round·adaptive·monochrome 자산, 1024px App Store master와 512px Google Play listing 자산에 적용했다.
+- Google Play 필수 1024×500 feature graphic도 글자 없는 결정적 CoreGraphics 자산으로 생성하고 opaque sRGB·중앙 safe-area 계약과 원본 해상도 육안 검토를 통과시켰다.
 - workflow 파일을 push하려면 현재 GitHub OAuth 자격 증명에 `workflow` scope가 필요하다. scope가 없어 원격 push가 거부됐으므로 GitHub Actions 실행 성공은 아직 증명되지 않았다.
 - GitHub Pages는 아직 게시되지 않았고 `store/metadata.json`은 `ready_for_submission: false`다. GitHub의 `production` environment와 store credential도 아직 없으므로 모든 실제 제출·업로드는 의도대로 대기 상태다.
 - Android/iOS 실제 기기 TTS, TalkBack/VoiceOver, 30분 연속 재생, 실제 store key 서명과 beta 업로드는 남아 있다.
@@ -34,7 +35,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `213e8d9` Google Play listing icon merge 이후 현재 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `34e4420` Google Play feature graphic merge 이후 현재 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -42,10 +43,11 @@
 | app icon 커밋 | `b844224` `feat(release): add production app icon assets` |
 | store screenshot 커밋 | `5e30495` `feat(release): automate store screenshot candidates` |
 | Google Play icon 커밋 | `a3b19f8` `feat(release): add Google Play listing icon` |
+| Google Play feature graphic 커밋 | `5782945` `feat(release): add Google Play feature graphic` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화와 Google Play listing icon을 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 20개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon과 feature graphic을 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 23개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -64,6 +66,7 @@
 - `app/integration_test/store_screenshot_test.dart`, `app/test_driver/store_screenshot_driver.dart`: production 앱 구성과 합성 fixture를 사용하는 결정적 store screenshot 흐름
 - `app/lib/features/about/`, `store/metadata.json`: 앱 내 개인정보/지원 고지와 fail-closed store 문구 초안
 - `scripts/generate-app-icons.swift`, `scripts/test-app-icon-assets.rb`, `store/assets/`: 결정적 아이콘 생성, raster alpha·크기·catalog·adaptive safe-zone 계약, App Store와 Google Play listing 원본
+- `scripts/generate-store-graphics.swift`, `scripts/test-store-graphics.rb`: 결정적 Google Play feature graphic 생성과 크기·color type·sRGB·중앙 safe-area 계약
 - `scripts/capture-ios-store-screenshots.sh`, `scripts/normalize-store-screenshots.swift`, `scripts/test-store-screenshots.rb`, `store/screenshots/`: iOS 캡처·opaque RGB 정규화, 두 store 규격 계약, manifest와 후보 파일
 - `app/android/app/src/main/res/`, `app/ios/Runner/Assets.xcassets/AppIcon.appiconset/`: Android legacy·round·adaptive·monochrome 및 iOS platform icon 자산
 - `docs/index.html`, `docs/privacy-policy.html`, `docs/support.html`: GitHub Pages 게시 예정 정적 정책·지원 페이지
@@ -80,7 +83,7 @@
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장 | 실제 OS callback 지연과 interruption 검증 |
 | 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Simulator 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, 앱 내 개인정보/지원 고지, import-to-completion 통합 테스트 | TalkBack/VoiceOver, 큰 글자, 실제 TTS와 화면 리더 충돌 검증 |
-| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, 합성 fixture screenshot 자동화와 iOS 후보 5개 | Google Play feature graphic, OAuth scope 갱신 후 원격 CI, Android screenshot 후보, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
+| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS 후보 5개 | OAuth scope 갱신 후 원격 CI, Play Console graphic crop 확인, Android screenshot 후보, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
 
 ## 4. 구현된 사용자 흐름
 
@@ -130,6 +133,7 @@
 | iOS app privacy | Simulator `Runner.app`의 Flutter/file selector/shared preferences/SQLite manifest 4개가 tracking·수집·tracking domain 없음을 확인 |
 | app icon 자산 계약 | 생성기 실행·type-check, iOS RGB 15개, Android square/round 10개, round 투명 모서리, App Store master 동일성, adaptive/monochrome 연결과 66dp safe-zone transform 통과 |
 | Google Play listing icon | 512×512, 8-bit RGBA, sRGB, 16,429 bytes, alpha 채널 유지·전 픽셀 불투명·full-square 모서리·1024KB 상한 계약과 원본 해상도 육안 검토 통과 |
+| Google Play feature graphic | 결정적 재생성 SHA-256 동일, 1024×500, 8-bit RGB, sRGB, alpha 없음, 39,938 bytes, 중앙 128...896 × 64...436 safe-area 계약과 원본 해상도 육안 검토 통과 |
 | iOS launcher icon | iPhone 17 Pro Simulator Home Screen에서 system mask, label, 소형 가독성 확인 |
 | Android launcher icon | adaptive/legacy resource compile과 debug/release AAB 빌드 통과, 로컬 AVD가 없어 launcher runtime preview는 실제 기기 검증으로 이관 |
 | store metadata 계약 | ko-KR Google/App Store 필드 길이, 외부 원본 보존, foreground-only 고지, draft privacy 값 통과 |
@@ -148,7 +152,7 @@
 
 1. Ubuntu 24.04 release configuration
    - Ruby 3.3.12, Fastlane 2.237.0 lockfile
-   - release 입력, artifact 예산, Android privacy, app icon, store metadata, store screenshot과 Fastlane lane/fail-closed 테스트
+   - release 입력, artifact 예산, Android privacy, app icon, store feature graphic·metadata·screenshot과 Fastlane lane/fail-closed 테스트
 2. Ubuntu 24.04 app quality
    - Flutter 3.44.6, Java 17
    - lockfile 기반 의존성 설치
@@ -162,7 +166,7 @@
    - 실제 SQLite/file adapter와 fake TTS를 사용한 import/playback/delete 통합 테스트
    - production 앱 구성과 합성 fixture를 사용하는 store screenshot 상태 통합 테스트
    - iOS Simulator debug 빌드
-   - CoreGraphics app icon 생성기와 screenshot 정규화기 type-check, platform asset과 screenshot 계약 검사
+   - CoreGraphics app icon/feature graphic 생성기와 screenshot 정규화기 type-check·재생성, platform/store asset과 screenshot 계약 검사
    - Debug 도구의 정확한 local-network 문구만 허용하고 embedded privacy manifest 검사
 
 CI workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. 다만 workflow를 쓰는 GitHub OAuth scope가 현재 로컬 자격 증명에 없어 push가 거부됐으므로 GitHub-hosted runner 결과는 대기 상태다. 이는 workflow 실행 권한 설정과 별개인 Git push 자격 증명 문제다.
@@ -194,7 +198,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 | store signing 미구성 | Internal/TestFlight 설치본을 만들 수 없음 | 계정 소유자가 키, 인증서, profile, API 자격 증명 준비 |
 | 공개 정책 URL 미게시 | 예정 URL이 외부에서 200인지 확인할 수 없고 store 제출 불가 | 변경을 `main`에 반영한 뒤 GitHub Pages를 `/docs`로 게시하고 비로그인/모바일 네트워크 확인 |
 | Android launcher runtime preview 미검증 | resource compiler와 AAB는 통과했지만 제조사별 mask/themed icon 표시를 보장하지 못함 | Android 실제 기기에서 circle/squircle/themed icon과 소형 가독성 확인 |
-| Google Play feature graphic 없음 | Play store listing 게시에 필요한 1024×500 opaque JPEG/PNG 자산이 아직 없음 | 실제 기능과 브랜드만 표현한 글자 없는 결정적 자산을 만들고 크기·alpha·safe area를 자동 검사 |
+| Google Play feature graphic은 후보 상태 | 크기·color·safe-area 계약과 원본 검토는 통과했지만 실제 Console crop에서 아이콘과 함께 보이는 결과는 미확인 | Play Console record 준비 후 여러 listing surface preview를 확인하고 승인 |
 | Android store screenshot 없음 | 로컬 Android system image가 없어 실제 Android UI의 1080×1920 후보를 캡처하지 못함 | Android Emulator 또는 실제 기기에서 동일한 5개 장면을 캡처하고 manifest hash를 갱신 |
 | iOS screenshot은 후보 상태 | debug Simulator와 합성 fixture 결과라 실제 release binary의 최종 store 제출 자산은 아님 | 실제 RC로 재캡처하고 두 store preview에서 잘림·문구·순서를 검토한 뒤 명시적으로 승인 |
 | store metadata 초안 | developer entity, 실제 binary/SDK, 최종 자산이 확정되지 않음 | `ready_for_submission: false` 유지, 제출 직전 Console 질문과 실제 artifact 재검토 |
@@ -207,7 +211,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 
 1. GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 누적 로컬 커밋을 `work`에 비강제 push한다.
 2. GitHub Actions의 release configuration, app quality, iOS Simulator job을 실제 원격 runner에서 통과시킨다.
-3. Google Play 1024×500 feature graphic을 생성하고 store asset 계약과 육안 검토를 통과시킨다.
+3. Google Play Console에서 feature graphic의 실제 crop과 listing icon 병치를 검토하고 승인한다.
 4. Android 1080×1920 screenshot 후보를 실제 Android UI에서 캡처하고, 두 플랫폼 후보를 실제 RC로 재캡처해 store preview 검토 후 승인한다.
 5. `main` 반영 뒤 GitHub Pages를 게시하고 개인정보처리방침/지원 URL의 외부 HTTP 200을 확인한다.
 6. 계정 설정 후 Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
@@ -227,8 +231,8 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 ## 9. 다음 실행 순서
 
 1. GitHub OAuth `workflow` scope를 승인하고 로컬 `work`의 누적 merge를 원격에 반영해 CI 결과를 확인한다.
-2. Google Play feature graphic을 생성·검증한다.
-3. Android screenshot 후보를 캡처하고 iOS/Android 후보를 실제 RC와 store preview에서 재검증한다.
+2. Google Play feature graphic을 Console preview에서 확인하고 Android screenshot 후보를 캡처한다.
+3. iOS/Android screenshot 후보를 실제 RC와 store preview에서 재검증한다.
 4. CI 문제를 모두 닫은 뒤 Android/iOS 실제 기기 스모크 테스트를 수행한다.
 5. 계정 소유자가 GitHub Pages, store credential과 required reviewer가 있는 `production` environment를 설정한다.
 6. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
@@ -268,10 +272,12 @@ bash scripts/test-release-contract.sh
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
 ruby scripts/test-app-icon-assets.rb
+ruby scripts/test-store-graphics.rb
 ruby scripts/test-store-metadata.rb
 ruby scripts/test-store-screenshots.rb
 # macOS only
 swiftc -typecheck scripts/generate-app-icons.swift
+swiftc -typecheck scripts/generate-store-graphics.swift
 swiftc -typecheck scripts/normalize-store-screenshots.swift
 bash scripts/test-ios-app-privacy.sh
 bundle install
@@ -297,7 +303,7 @@ bash scripts/capture-ios-store-screenshots.sh
 - [x] 앱 내 개인정보 안내, 공개 정책/지원 HTML, ko-KR store 문구 초안과 artifact privacy/크기 게이트 구현
 - [x] iOS/App Store, Google Play listing 및 Android legacy·round·adaptive·monochrome 최종 앱 아이콘 적용
 - [x] 합성 fixture store screenshot 자동화와 iOS 6.9-inch 후보 5개 생성·계약 검증
-- [ ] Google Play feature graphic 준비
+- [x] Google Play 1024×500 feature graphic 후보 생성·계약·원본 검토
 - [ ] 원격 PR CI 통과
 - [ ] Android/iOS 실제 기기 TTS 통과
 - [ ] TalkBack/VoiceOver 핵심 흐름 통과
