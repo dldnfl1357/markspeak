@@ -46,37 +46,42 @@
       ]
     },
     "android": {
-      "device_profile": "Android phone emulator, 1080x1920 portrait",
-      "capture_context": "pending Android runtime and release candidate",
+      "device_profile": "Pixel 2 emulator, 1080x1920 portrait, 420 dpi",
+      "capture_context": "Flutter 3.44.6, Android 15 API 35 Google APIs arm64 emulator, debug synthetic fixture",
       "captures": [
         {
           "id": "01-empty-library",
           "file": "android-phone/01-empty-library.png",
-          "status": "pending",
+          "status": "candidate",
+          "sha256": "c8926ba4a2ddb6b005b7b03c0de6d2839c5d8f015c94b261e792529349271a13",
           "alt_text_ko": "빈 문서 목록에서 Markdown 파일 가져오기 버튼과 기기 내 보관 안내를 보여주는 MarkSpeak 화면"
         },
         {
           "id": "02-document-library",
           "file": "android-phone/02-document-library.png",
-          "status": "pending",
+          "status": "candidate",
+          "sha256": "769d741eaca5e8cf520b80f845f41e4a8075e3cf72263dfec86aa1f51ba1f5ba",
           "alt_text_ko": "합성 Markdown 문서 세 개와 이어 듣기 상태, 파일 가져오기 버튼을 보여주는 문서 목록"
         },
         {
           "id": "03-markdown-reader",
           "file": "android-phone/03-markdown-reader.png",
-          "status": "pending",
+          "status": "candidate",
+          "sha256": "f930cb92656f838d634fea15d1b95fb364d8b0cad07b9da22f873fa133483e9e",
           "alt_text_ko": "제목과 목록을 표시한 Markdown reader 및 현재 구간과 재생 제어를 보여주는 화면"
         },
         {
           "id": "04-reading-settings",
           "file": "android-phone/04-reading-settings.png",
-          "status": "pending",
+          "status": "candidate",
+          "sha256": "1b942bf0e8331bcc48c8682935337292fcfd43ac86f77624cd8152da2663acd2",
           "alt_text_ko": "오프라인 음성, 읽기 속도, 음높이와 코드 블록 정책을 선택하는 읽기 설정 화면"
         },
         {
           "id": "05-privacy-and-support",
           "file": "android-phone/05-privacy-and-support.png",
-          "status": "pending",
+          "status": "candidate",
+          "sha256": "b83e728137fab56297b660919af738c6b4db99fbc8a385d8df86119ba6c220c0",
           "alt_text_ko": "계정과 자체 서버 없이 문서를 기기에 보관하는 방식을 설명하는 개인정보 및 지원 화면"
         }
       ]
