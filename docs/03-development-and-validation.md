@@ -116,7 +116,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 
 | 계층 | 대상 | 실행 빈도 |
 | --- | --- | --- |
-| 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산, 설정·정지 실패 뒤 제어 차단/재준비, foreground 이탈 pause/no-auto-resume, reader 초기화·설정 저장 중 controller dispose 취소와 engine 정리, 문서 목록 controller의 중복 import·stale load·dispose 경합, repository startup recovery 선완료·원인 오류 보존·cleanup retry, repository/database close 실패 재시도와 동시 종료 병합 | 모든 PR |
+| 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산, 설정·정지 실패 뒤 제어 차단/재준비, foreground 이탈 pause/no-auto-resume, reader 초기화·설정 저장 중 controller dispose 취소와 engine 정리, 문서 목록 controller의 중복 import·stale load·dispose 경합, repository startup recovery 선완료·원인 오류 보존·cleanup retry, repository provider 생성 대기 중 dispose·close 실패 재시도, repository/database close 실패 재시도와 동시 종료 병합 | 모든 PR |
 | repository unit | fake filesystem/DB를 사용한 import, delete, progress | 모든 PR |
 | widget | 문서 목록, reader, player control, 설정 실패 뒤 비활성화/설정 재적용 복구, Flutter lifecycle의 pause/no-auto-resume, 오류/빈 상태, 접근성 | 모든 PR |
 | integration | 외부 파일 가져오기 → 내부 복사/SQLite → 실제 preferences adapter로 code 정책 저장 → fake engine 재생/진행 저장 → 앱 트리 폐기·DB 재개방 → 설정·다음 구간 복원/완료 → 내부 복사 삭제 | 모든 PR의 iOS Simulator |
@@ -167,6 +167,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 - DB transaction 실패 시 고아 파일 정리
 - 프로세스 종료로 남은 safe-ID `.md.part`와 metadata 없는 `.md`는 시작 시 정리하고 metadata가 있는 완성본과 예상 밖 entity는 유지
 - production repository는 startup recovery 완료 뒤에만 반환하고, recovery와 backend close가 함께 실패하면 close를 한 번 재시도하면서 최초 recovery 오류를 보존
+- repository provider를 factory 대기 중 dispose하면 나중에 생성된 instance를 닫고 반환하지 않으며, teardown close 실패는 한 번 재시도하고 unhandled async error를 남기지 않음
 - 손상된 authoritative document row는 명시적 corruption 오류로 시작 복구를 중단하고 metadata·내부 파일을 자동 삭제하지 않음
 - storage layout을 위반하는 document/progress write model은 SQLite mutation 전에 app-owned invalid code로 거부하고 기존 row를 변경하지 않음
 - 삭제는 앱 내부 복사본만 대상으로 함
