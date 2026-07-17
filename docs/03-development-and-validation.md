@@ -188,6 +188,13 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 - DateTime 지원 범위를 벗어난 timestamp는 문서 저장소 전체 오류 대신 progress 없음으로 폴백
 - 손상 progress 폴백 뒤에도 문서 metadata는 유지되고 다음 정상 저장으로 같은 row 복구
 
+### 5.8 Reader 설정 영속화 필수 테스트
+
+- locale·voice·속도·음높이·code 정책 저장은 versioned payload 한 key mutation으로 완료
+- payload가 없으면 기존 다중 key 설정을 읽어 업그레이드 호환 유지
+- payload가 존재하지만 malformed 또는 미지원 version이면 stale legacy 값을 사용하지 않고 기본값 폴백
+- voice 선택 제거와 유효 범위/NaN 폴백이 payload round trip에서도 유지
+
 ## 6. Fake와 platform 검증
 
 `FakeSpeechEngine`은 테스트가 원하는 순서로 이벤트를 발생시킬 수 있어야 한다.

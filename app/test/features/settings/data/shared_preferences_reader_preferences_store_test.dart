@@ -49,6 +49,92 @@ void main() {
       ReaderPreferences.defaults.codeBlockPolicy,
     );
   });
+
+  test('loads legacy multi-key preferences when no payload exists', () async {
+    final values = _MemoryPreferenceValues({
+      'reader.locale': ' en-US ',
+      'reader.voice_id': ' voice.en.legacy ',
+      'reader.speech_rate': 0.7,
+      'reader.pitch': 1.2,
+      'reader.code_block_policy': 'readAloud',
+    });
+
+    final restored = await SharedPreferencesReaderPreferencesStore(
+      preferences: values,
+    ).load();
+
+    expect(restored.locale, 'en-US');
+    expect(restored.voiceId, 'voice.en.legacy');
+    expect(restored.speechRate, 0.7);
+    expect(restored.pitch, 1.2);
+    expect(restored.codeBlockPolicy, CodeBlockPolicy.readAloud);
+  });
+
+  test('a corrupt payload does not resurrect stale legacy values', () async {
+    final values = _MemoryPreferenceValues({
+      'reader.preferences.v1': '{invalid',
+      'reader.locale': 'en-US',
+      'reader.voice_id': 'stale.voice',
+      'reader.speech_rate': 0.7,
+      'reader.pitch': 1.2,
+      'reader.code_block_policy': 'readAloud',
+    });
+
+    final restored = await SharedPreferencesReaderPreferencesStore(
+      preferences: values,
+    ).load();
+
+    expect(restored.locale, ReaderPreferences.defaults.locale);
+    expect(restored.voiceId, isNull);
+    expect(restored.speechRate, ReaderPreferences.defaults.speechRate);
+    expect(restored.pitch, ReaderPreferences.defaults.pitch);
+    expect(
+      restored.codeBlockPolicy,
+      ReaderPreferences.defaults.codeBlockPolicy,
+    );
+  });
+
+  test('an unsupported payload version falls back to defaults', () async {
+    final values = _MemoryPreferenceValues({
+      'reader.preferences.v1': '{"version":2,"locale":"en-US"}',
+      'reader.locale': 'en-US',
+    });
+
+    final restored = await SharedPreferencesReaderPreferencesStore(
+      preferences: values,
+    ).load();
+
+    expect(restored.locale, ReaderPreferences.defaults.locale);
+    expect(restored.voiceId, isNull);
+    expect(restored.speechRate, ReaderPreferences.defaults.speechRate);
+    expect(restored.pitch, ReaderPreferences.defaults.pitch);
+    expect(
+      restored.codeBlockPolicy,
+      ReaderPreferences.defaults.codeBlockPolicy,
+    );
+  });
+
+  test('save commits every field with one backend mutation', () async {
+    final values = _MemoryPreferenceValues()..maximumSuccessfulMutations = 1;
+    final store = SharedPreferencesReaderPreferencesStore(preferences: values);
+    const preferences = ReaderPreferences(
+      locale: 'en-US',
+      voiceId: 'voice.en.local',
+      speechRate: 0.7,
+      pitch: 1.2,
+      codeBlockPolicy: CodeBlockPolicy.readAloud,
+    );
+
+    await store.save(preferences);
+
+    expect(values.mutationCalls, 1);
+    final restored = await store.load();
+    expect(restored.locale, preferences.locale);
+    expect(restored.voiceId, preferences.voiceId);
+    expect(restored.speechRate, preferences.speechRate);
+    expect(restored.pitch, preferences.pitch);
+    expect(restored.codeBlockPolicy, preferences.codeBlockPolicy);
+  });
 }
 
 final class _MemoryPreferenceValues implements ReaderPreferenceValues {
@@ -56,6 +142,8 @@ final class _MemoryPreferenceValues implements ReaderPreferenceValues {
     : _values = Map.of(values);
 
   final Map<String, Object?> _values;
+  int? maximumSuccessfulMutations;
+  int mutationCalls = 0;
 
   @override
   Future<double?> getDouble(String key) async => _values[key] as double?;
@@ -64,17 +152,16 @@ final class _MemoryPreferenceValues implements ReaderPreferenceValues {
   Future<String?> getString(String key) async => _values[key] as String?;
 
   @override
-  Future<void> remove(String key) async {
-    _values.remove(key);
-  }
-
-  @override
-  Future<void> setDouble(String key, double value) async {
-    _values[key] = value;
-  }
-
-  @override
   Future<void> setString(String key, String value) async {
+    _beforeMutation();
     _values[key] = value;
+  }
+
+  void _beforeMutation() {
+    mutationCalls++;
+    final maximum = maximumSuccessfulMutations;
+    if (maximum != null && mutationCalls > maximum) {
+      throw StateError('simulated partial write');
+    }
   }
 }

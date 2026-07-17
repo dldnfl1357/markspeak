@@ -196,6 +196,28 @@
 
 - 오류 callback마다 자동 `stop()`을 추가하지 않는다. 현재 앱은 Android plugin의 별도 audio-focus 요청을 활성화하지 않으며, terminal 오류 뒤 `stop()`이 native service 회복을 보장한다는 실제 기기 근거도 없다. 실제 기기에서 회복 효과가 입증되면 adapter의 명시적인 reset 계약으로 추가한다.
 
+## ADR-010. Reader 설정은 versioned 단일 payload로 저장
+
+상태: 채택
+
+결정:
+
+- locale, voice ID, 속도, 음높이와 code block 정책을 `shared_preferences`의 `reader.preferences.v1` JSON 문자열 하나로 저장한다.
+- payload가 없을 때만 기존 다중 key 값을 읽어 이미 설치된 앱의 설정을 유지한다. 다음 설정 저장부터 새 payload를 사용한다.
+- payload가 존재하지만 malformed이거나 지원하지 않는 schema version이면 남아 있는 legacy key를 되살리지 않고 안전한 기본값으로 폴백한다.
+
+이유:
+
+- 다섯 key를 순서대로 쓰면 중간 platform write 실패 시 일부 새 값과 일부 이전 값이 섞일 수 있다.
+- 단일 `setString`은 앱 adapter가 관찰하는 설정 commit을 한 backend mutation으로 줄이고 voice와 locale처럼 함께 유효해야 하는 값을 같은 version 경계에 둔다.
+- legacy key를 payload가 없을 때만 읽어 손상된 최신 설정 대신 오래된 선택이 예고 없이 복원되는 일을 막는다.
+
+한계와 재검토 조건:
+
+- 한 key write는 OS 저장소의 물리적 crash durability까지 보장하는 transaction이 아니다. plugin write 실패는 계속 `settings_save_failed`로 처리한다.
+- 설정 규모가 커지거나 부분 업데이트·migration이 복잡해지면 SQLite의 별도 settings table 또는 명시적인 transactional store를 검토한다.
+- payload에는 문서 원문, 파일명, 경로나 사용자 식별 정보를 넣지 않는다.
+
 ## 주요 리스크 표
 
 | 리스크 | 가능성 | 영향 | 대응 |
