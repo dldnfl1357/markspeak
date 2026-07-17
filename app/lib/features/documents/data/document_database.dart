@@ -151,6 +151,11 @@ final class DocumentDatabase implements DocumentMetadataStore {
   @override
   Future<void> saveProgress(PlaybackProgress progress) {
     return _write('database_write_failed', () async {
+      if (!DocumentStorageLayout.isValidDocumentId(progress.documentId) ||
+          progress.segmentIndex < 0 ||
+          progress.segmentOffset < 0) {
+        throw const DocumentStorageFailure('database_invalid_progress');
+      }
       await _database.insert('playback_progress', {
         'document_id': progress.documentId,
         'segment_index': progress.segmentIndex,
@@ -304,6 +309,15 @@ final class DocumentDatabase implements DocumentMetadataStore {
   }
 
   static Map<String, Object?> _documentToRow(Document document) {
+    if (!DocumentStorageLayout.isValidDocumentId(document.id) ||
+        !_isValidDisplayName(document.displayName) ||
+        DocumentStorageLayout.documentIdFromRelativePath(document.localPath) !=
+            document.id ||
+        !_contentHashPattern.hasMatch(document.contentHash) ||
+        document.sizeBytes < 0 ||
+        document.encoding != 'utf-8') {
+      throw const DocumentStorageFailure('database_invalid_document');
+    }
     return {
       'id': document.id,
       'display_name': document.displayName,
