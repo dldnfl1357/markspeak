@@ -101,5 +101,31 @@ jobs:
       - name: Resolve dependencies from lockfile
         run: flutter pub get --enforce-lockfile
 
+      - name: Boot an available iPhone Simulator
+        id: ios-simulator
+        run: |
+          simulator_id="$(
+            xcrun simctl list devices available -j |
+              ruby -rjson -e '
+                devices = JSON.parse(STDIN.read).fetch("devices").values.flatten
+                iphone = devices.find do |device|
+                  device["isAvailable"] && device.fetch("name", "").start_with?("iPhone")
+                end
+                print iphone.fetch("udid") if iphone
+              '
+          )"
+          if [[ -z "$simulator_id" ]]; then
+            echo "No available iPhone Simulator was found." >&2
+            exit 1
+          fi
+          xcrun simctl boot "$simulator_id" 2>/dev/null || true
+          xcrun simctl bootstatus "$simulator_id" -b
+          echo "device_id=$simulator_id" >> "$GITHUB_OUTPUT"
+
+      - name: Run import and playback integration test
+        run: >-
+          flutter test integration_test/import_and_play_test.dart
+          -d "${{ steps.ios-simulator.outputs.device_id }}"
+
       - name: Build unsigned iOS Simulator app
         run: flutter build ios --simulator --debug

@@ -45,9 +45,10 @@ flutter test
 flutter build appbundle --debug
 ```
 
-CI는 추가로 iOS Simulator build와 Android release signing의 fail-closed 동작을 검증한다.
+CI는 추가로 iOS Simulator 통합 테스트와 build, Android release signing의 fail-closed 동작을 검증한다.
 
 ```bash
+flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
 flutter build ios --simulator --debug
 cd ..
 bash scripts/check-android-release-signing.sh
@@ -117,7 +118,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 | 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산 | 모든 PR |
 | repository unit | fake filesystem/DB를 사용한 import, delete, progress | 모든 PR |
 | widget | 문서 목록, reader, player control, 오류/빈 상태, 접근성 | 모든 PR |
-| integration | 파일 fixture 가져오기 → 화면 표시 → fake/real engine 재생 흐름 | main/릴리스 |
+| integration | 외부 파일 가져오기 → 내부 복사/SQLite → 화면 표시 → fake engine 재생/완료 저장 → 내부 복사 삭제 | 모든 PR의 iOS Simulator |
 | 실제 기기 | OS TTS, 파일 선택기, lifecycle, interruption, 장시간 재생 | 릴리스 후보 |
 
 ### 5.1 Markdown compiler 필수 fixture
@@ -222,7 +223,7 @@ MVP에 외부 분석 SDK를 넣지 않는다. 개발 빌드의 로컬 structured
 
 ```bash
 flutter test
-flutter test integration_test
+flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
 flutter build appbundle --release
 flutter build ipa --release
 ```
@@ -255,6 +256,7 @@ flutter build appbundle --debug
 - 새 동작에 테스트가 있음
 - 사용자 동작이나 설계가 바뀌면 docs도 갱신
 - plugin 변경이면 Android/iOS 최소 1회 빌드
+- integration 흐름 변경이면 iOS Simulator에서 `integration_test/import_and_play_test.dart` 통과
 - release 설정 변경이면 `bash scripts/check-android-release-signing.sh` 통과
 - 임시 TODO에 이슈 번호 또는 명확한 이유가 있음
 - secret, keystore, `.p8`, `.p12`, provisioning profile이 Git에 없음
