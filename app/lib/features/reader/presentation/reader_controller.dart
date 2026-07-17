@@ -132,10 +132,14 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
     if (current == null || session == null || current.isApplyingSettings) {
       return false;
     }
+    final preferencesStore = ref.read(readerPreferencesStoreProvider);
 
     state = AsyncData(
       current.copyWith(isApplyingSettings: true, settingsErrorCode: null),
     );
+    if (!_isCurrentSession(session)) {
+      return false;
+    }
 
     List<SpeechSegment> segments;
     try {
@@ -147,12 +151,18 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
               nextPreferences.codeBlockPolicy,
             );
     } catch (_) {
+      if (!_isCurrentSession(session)) {
+        return false;
+      }
       state = AsyncData(
         current.copyWith(
           isApplyingSettings: false,
           settingsErrorCode: 'document_compile_failed',
         ),
       );
+      return false;
+    }
+    if (!_isCurrentSession(session)) {
       return false;
     }
 
@@ -165,6 +175,9 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
       voiceConfiguration: nextPreferences.toVoiceConfiguration(),
       initialSegmentIndex: initialSegmentIndex,
     );
+    if (!_isCurrentSession(session)) {
+      return false;
+    }
 
     if (session.state.status == PlaybackStatus.error) {
       state = AsyncData(
@@ -185,9 +198,15 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
 
     String? settingsErrorCode;
     try {
-      await ref.read(readerPreferencesStoreProvider).save(effectivePreferences);
+      await preferencesStore.save(effectivePreferences);
     } catch (_) {
+      if (!_isCurrentSession(session)) {
+        return false;
+      }
       settingsErrorCode = 'settings_save_failed';
+    }
+    if (!_isCurrentSession(session)) {
+      return false;
     }
 
     state = AsyncData(
@@ -260,6 +279,10 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
     if (!ref.mounted) {
       throw StateError('reader_disposed');
     }
+  }
+
+  bool _isCurrentSession(PlaybackSession session) {
+    return ref.mounted && identical(_session, session);
   }
 
   static int _initialSegmentIndex(

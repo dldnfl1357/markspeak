@@ -25,6 +25,7 @@ final class MemoryReaderPreferencesStore implements ReaderPreferencesStore {
   ReaderPreferences preferences;
   Object? loadError;
   Object? saveError;
+  Future<void>? saveGate;
   int saveCalls = 0;
 
   @override
@@ -38,6 +39,10 @@ final class MemoryReaderPreferencesStore implements ReaderPreferencesStore {
   @override
   Future<void> save(ReaderPreferences value) async {
     saveCalls++;
+    final gate = saveGate;
+    if (gate != null) {
+      await gate;
+    }
     if (saveError case final error?) {
       throw error;
     }
