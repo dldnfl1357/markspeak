@@ -237,7 +237,12 @@ final class LocalDocumentRepository implements DocumentRepository {
       if (document == null) {
         throw const DocumentNotFoundFailure();
       }
-      if (!await _fileStore.exists(document.localPath)) {
+      final actualSizeBytes = await _fileStore.lengthIfExists(
+        document.localPath,
+      );
+      if (actualSizeBytes == null ||
+          actualSizeBytes != document.sizeBytes ||
+          actualSizeBytes > maximumFileBytes) {
         throw const CorruptDocumentCopyFailure();
       }
       final bytes = await _fileStore.read(document.localPath);

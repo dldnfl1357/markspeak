@@ -325,7 +325,36 @@ void main() {
         isTrue,
       );
     }
+    expect(fileStore.readCalls, 2);
   });
+
+  test(
+    'open rejects an oversized internal copy before reading bytes',
+    () async {
+      final imported = await repository.importSource(
+        _MemoryDocumentSource.text('oversized-copy.md', 'safe'),
+      );
+      final internalCopy = File(
+        p.joinAll([root.path, ...p.posix.split(imported.document.localPath)]),
+      );
+      await internalCopy.writeAsBytes(
+        List<int>.filled(repository.maximumFileBytes + 1, 0x61),
+        flush: true,
+      );
+      now = DateTime.utc(2026, 7, 16, 11);
+
+      await expectLater(
+        repository.openDocument(imported.document.id),
+        throwsA(isA<CorruptDocumentCopyFailure>()),
+      );
+
+      expect(fileStore.readCalls, 0);
+      expect(await internalCopy.length(), repository.maximumFileBytes + 1);
+      final retained = (await repository.listDocuments()).single;
+      expect(retained.id, imported.document.id);
+      expect(retained.lastOpenedAt, imported.document.lastOpenedAt);
+    },
+  );
 
   test(
     'delete removes local metadata and progress but not the source',
@@ -777,6 +806,7 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
   final DocumentFileStore _delegate;
   bool failCommitDelete = false;
   bool failWriteAtomically = false;
+  int readCalls = 0;
 
   @override
   Future<void> commitDelete(StagedDocumentDeletion deletion) {
@@ -800,7 +830,15 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
   }
 
   @override
-  Future<List<int>> read(String relativePath) => _delegate.read(relativePath);
+  Future<int?> lengthIfExists(String relativePath) {
+    return _delegate.lengthIfExists(relativePath);
+  }
+
+  @override
+  Future<List<int>> read(String relativePath) {
+    readCalls++;
+    return _delegate.read(relativePath);
+  }
 
   @override
   Future<void> rollbackDelete(StagedDocumentDeletion deletion) {
