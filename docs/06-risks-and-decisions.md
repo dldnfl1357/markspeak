@@ -38,6 +38,12 @@
 - 기기/OS/설치 음성에 따라 품질이 다르다.
 - 세밀한 발음 제어와 음성 일관성이 낮다.
 
+검증 정책:
+
+- 플랫폼이 voice를 목록에 제공하거나 언어가 설치됐다고 보고하는 것만으로 재생 가능 판정을 하지 않는다. 릴리스 후보 실제 기기에서 한국어·영어 고정 문장의 완료 callback과 가청 출력을 함께 확인한다.
+- Android voice metadata의 문자열 boolean을 정규화하고 `notInstalled` 항목을 제외한다. 비네트워크 음성을 명시 선택한 opt-in 스모크가 실패하면 온라인 음성이나 cloud fallback으로 숨기지 않고 릴리스를 차단한다.
+- Simulator/Emulator 결과는 adapter 회귀와 환경 문제 재현 근거로만 사용하며 실제 기기 완료 조건을 대체하지 않는다.
+
 재검토 조건:
 
 - 사용자가 고품질 음성에 실제로 지불 의사를 보일 때
@@ -172,7 +178,7 @@
 
 | 리스크 | 가능성 | 영향 | 대응 |
 | --- | --- | --- | --- |
-| TTS callback 순서/지원 차이 | 높음 | 높음 | adapter 정규화, generation ID, 실제 기기 test |
+| TTS callback 순서/지원 및 voice metadata 차이 | 높음 | 높음 | adapter 정규화, 설치·network flag 필터, opt-in platform smoke, 실제 기기 test |
 | 긴 문서에서 UI 정지 | 낮음 | 높음 | 5 MiB 제한, 1 MiB 이상 isolate, 1/5 MiB 성능 fixture와 CI 응답성 예산 |
 | Markdown 발화가 부자연스러움 | 높음 | 중간 | AST 규칙과 fixture, 사용자 설정 최소 제공 |
 | iOS signing 실패 | 높음 | 중간 | 로컬 1회 성공 후 CI, match readonly, 버전 고정 |
