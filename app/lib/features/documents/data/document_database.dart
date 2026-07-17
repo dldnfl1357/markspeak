@@ -14,6 +14,8 @@ final class DocumentDatabase implements DocumentMetadataStore {
 
   final Database _database;
   bool _closed = false;
+  bool _closeCompleted = false;
+  Future<void>? _closeInFlight;
 
   static Future<DocumentDatabase> open({
     required String path,
@@ -43,12 +45,28 @@ final class DocumentDatabase implements DocumentMetadataStore {
 
   @override
   Future<void> close() async {
-    if (_closed) {
+    if (_closeCompleted) {
+      return;
+    }
+    final activeClose = _closeInFlight;
+    if (activeClose != null) {
+      await activeClose;
       return;
     }
     _closed = true;
+    final operation = _closeDatabase();
+    _closeInFlight = operation;
+    try {
+      await operation;
+    } finally {
+      _closeInFlight = null;
+    }
+  }
+
+  Future<void> _closeDatabase() async {
     try {
       await _database.close();
+      _closeCompleted = true;
     } catch (_) {
       throw const DocumentStorageFailure('database_close_failed');
     }

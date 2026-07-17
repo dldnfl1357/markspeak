@@ -49,6 +49,7 @@ final class LocalDocumentRepository implements DocumentRepository {
 
   final int maximumFileBytes;
   bool _closed = false;
+  bool _metadataClosed = false;
 
   static Future<LocalDocumentRepository> inApplicationSupportDirectory() async {
     final root = await getApplicationSupportDirectory();
@@ -71,11 +72,12 @@ final class LocalDocumentRepository implements DocumentRepository {
 
   @override
   Future<void> close() => _executor.run(() async {
-    if (_closed) {
+    if (_metadataClosed) {
       return;
     }
     _closed = true;
     await _metadataStore.close();
+    _metadataClosed = true;
   });
 
   @override
