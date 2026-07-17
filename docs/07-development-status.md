@@ -14,6 +14,7 @@
 - Android debug AAB와 iOS Simulator 앱은 로컬에서 빌드된다.
 - PR CI, Android release signing의 fail-closed 경로, 잠긴 Fastlane, stable tag 기반 Play Internal/TestFlight workflow와 승인형 production 승격 workflow를 로컬 `work`에 병합하고 검증했다.
 - 앱 안의 개인정보/지원 안내, 한국어·영어 정적 개인정보처리방침과 지원 페이지, ko-KR store 문구 초안, release artifact 크기 및 Android/iOS privacy 회귀 게이트를 구현했다.
+- 글자 없는 문서·음성 파동 앱 아이콘을 단일 CoreGraphics 소스에서 생성하고 iOS 전체 catalog, Android legacy·round·adaptive·monochrome 자산과 store 원본에 적용했다.
 - workflow 파일을 push하려면 현재 GitHub OAuth 자격 증명에 `workflow` scope가 필요하다. scope가 없어 원격 push가 거부됐으므로 GitHub Actions 실행 성공은 아직 증명되지 않았다.
 - GitHub Pages는 아직 게시되지 않았고 `store/metadata.json`은 `ready_for_submission: false`다. GitHub의 `production` environment와 store credential도 아직 없으므로 모든 실제 제출·업로드는 의도대로 대기 상태다.
 - Android/iOS 실제 기기 TTS, TalkBack/VoiceOver, 30분 연속 재생, 실제 store key 서명과 beta 업로드는 남아 있다.
@@ -32,15 +33,16 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `0f6ca2f` store readiness merge 이후 현재 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `457746f` production app icon merge 이후 현재 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
 | store readiness 커밋 | `4e4c112` `feat(release): add store readiness safeguards` |
+| app icon 커밋 | `b844224` `feat(release): add production app icon assets` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화와 store readiness를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 11개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness와 production app icon을 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 14개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -57,6 +59,8 @@
 - `app/ios/ExportOptions.plist`, `app/ios/Runner.xcodeproj`: readonly match 기반 manual App Store signing 설정
 - `app/integration_test/import_and_play_test.dart`: 실제 SQLite/file adapter와 fake TTS를 잇는 iOS 통합 흐름
 - `app/lib/features/about/`, `store/metadata.json`: 앱 내 개인정보/지원 고지와 fail-closed store 문구 초안
+- `scripts/generate-app-icons.swift`, `scripts/test-app-icon-assets.rb`, `store/assets/`: 결정적 아이콘 생성, raster alpha·크기·catalog·adaptive safe-zone 계약과 store 원본
+- `app/android/app/src/main/res/`, `app/ios/Runner/Assets.xcassets/AppIcon.appiconset/`: Android legacy·round·adaptive·monochrome 및 iOS platform icon 자산
 - `docs/index.html`, `docs/privacy-policy.html`, `docs/support.html`: GitHub Pages 게시 예정 정적 정책·지원 페이지
 - `.gitignore`: keystore, Apple key, provisioning profile 차단
 - `README.md`, `app/README.md`, `docs/03`부터 `docs/05`: 현재 릴리스 경로 반영
@@ -71,7 +75,7 @@
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장 | 실제 OS callback 지연과 interruption 검증 |
 | 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Simulator 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, 앱 내 개인정보/지원 고지, import-to-completion 통합 테스트 | TalkBack/VoiceOver, 큰 글자, 실제 TTS와 화면 리더 충돌 검증 |
-| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안 | OAuth scope 갱신 후 원격 CI, Pages 게시, GitHub environment와 실제 store credential, 최종 아이콘/screenshot, Internal/TestFlight 첫 업로드 |
+| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, 최종 platform/store 앱 아이콘 | OAuth scope 갱신 후 원격 CI, Pages 게시, GitHub environment와 실제 store credential, RC screenshot, Internal/TestFlight 첫 업로드 |
 
 ## 4. 구현된 사용자 흐름
 
@@ -114,10 +118,13 @@
 | release 입력 계약 | stable SemVer, build 번호, rollout, 명시 확인 성공/실패 경우 통과 |
 | Fastlane 설정 | Fastlane 2.237.0 lane parse와 credential/artifact fail-closed 테스트 통과 |
 | release signing 누락 경로 | `check-android-release-signing.sh`가 release 빌드를 의도대로 거부 |
-| release signing 정상 경로 | 일회용 JKS로 52,160,480-byte release AAB 생성 및 `jarsigner` 무결성 검증 성공 |
-| release artifact 크기 | 52,133,909-byte 비교 기준선 대비 +26,571 bytes, 5 MiB 증가 예산 통과 |
+| release signing 정상 경로 | 일회용 JKS로 52,182,168-byte release AAB 생성 및 `jarsigner` 무결성 검증 성공 |
+| release artifact 크기 | 52,133,909-byte 비교 기준선 대비 +48,259 bytes, 5 MiB 증가 예산 통과 |
 | Android release privacy | merged manifest의 고정 package, 앱 전용 signature permission 1개, network security config/cleartext 없음 확인 |
 | iOS app privacy | Simulator `Runner.app`의 Flutter/file selector/shared preferences/SQLite manifest 4개가 tracking·수집·tracking domain 없음을 확인 |
+| app icon 자산 계약 | 생성기 실행·type-check, iOS RGB 15개, Android square/round 10개, round 투명 모서리, store master 동일성, adaptive/monochrome 연결과 66dp safe-zone transform 통과 |
+| iOS launcher icon | iPhone 17 Pro Simulator Home Screen에서 system mask, label, 소형 가독성 확인 |
+| Android launcher icon | adaptive/legacy resource compile과 debug/release AAB 빌드 통과, 로컬 AVD가 없어 launcher runtime preview는 실제 기기 검증으로 이관 |
 | store metadata 계약 | ko-KR Google/App Store 필드 길이, 외부 원본 보존, foreground-only 고지, draft privacy 값 통과 |
 | 정적 페이지 브라우저 QA | Chromium에서 index/privacy/support, 375/768/1280px 반응형, 접근성 구조, 링크와 console error 없음 확인 |
 | iOS release 설정 | test team ID로 Apple Distribution, manual signing, 고정 bundle/profile build setting 확인 |
@@ -132,7 +139,7 @@
 
 1. Ubuntu 24.04 release configuration
    - Ruby 3.3.12, Fastlane 2.237.0 lockfile
-   - release 입력, artifact 예산, Android privacy, store metadata와 Fastlane lane/fail-closed 테스트
+   - release 입력, artifact 예산, Android privacy, app icon, store metadata와 Fastlane lane/fail-closed 테스트
 2. Ubuntu 24.04 app quality
    - Flutter 3.44.6, Java 17
    - lockfile 기반 의존성 설치
@@ -145,6 +152,7 @@
    - 사용 가능한 iPhone Simulator 자동 부팅
    - 실제 SQLite/file adapter와 fake TTS를 사용한 import/playback/delete 통합 테스트
    - iOS Simulator debug 빌드
+   - CoreGraphics app icon 생성기 실행·type-check와 platform asset 계약 검사
    - Debug 도구의 정확한 local-network 문구만 허용하고 embedded privacy manifest 검사
 
 CI workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. 다만 workflow를 쓰는 GitHub OAuth scope가 현재 로컬 자격 증명에 없어 push가 거부됐으므로 GitHub-hosted runner 결과는 대기 상태다. 이는 workflow 실행 권한 설정과 별개인 Git push 자격 증명 문제다.
@@ -175,6 +183,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 | `production` environment 없음 | required reviewer gate가 없어 production workflow가 의도적으로 실패함 | 원격 CI 확인 후 environment와 reviewer를 계정 소유자가 설정 |
 | store signing 미구성 | Internal/TestFlight 설치본을 만들 수 없음 | 계정 소유자가 키, 인증서, profile, API 자격 증명 준비 |
 | 공개 정책 URL 미게시 | 예정 URL이 외부에서 200인지 확인할 수 없고 store 제출 불가 | 변경을 `main`에 반영한 뒤 GitHub Pages를 `/docs`로 게시하고 비로그인/모바일 네트워크 확인 |
+| Android launcher runtime preview 미검증 | resource compiler와 AAB는 통과했지만 제조사별 mask/themed icon 표시를 보장하지 못함 | Android 실제 기기에서 circle/squircle/themed icon과 소형 가독성 확인 |
 | store metadata 초안 | developer entity, 실제 binary/SDK, 최종 자산이 확정되지 않음 | `ready_for_submission: false` 유지, 제출 직전 Console 질문과 실제 artifact 재검토 |
 
 완전한 백그라운드 재생은 MVP 보장 범위가 아니다. 실제 기기 검증 전에는 스토어 설명에 화면 잠금이나 백그라운드 연속 재생을 포함하지 않는다.
@@ -185,7 +194,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 
 1. GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 누적 로컬 커밋을 `work`에 비강제 push한다.
 2. GitHub Actions의 release configuration, app quality, iOS Simulator job을 실제 원격 runner에서 통과시킨다.
-3. 최종 앱 아이콘과 합성 fixture 기반 store screenshot을 만들고 실제 launcher/store preview에서 검증한다.
+3. 합성 fixture 기반 store screenshot을 만들고 실제 store preview에서 검증한다.
 4. `main` 반영 뒤 GitHub Pages를 게시하고 개인정보처리방침/지원 URL의 외부 HTTP 200을 확인한다.
 5. 계정 설정 후 Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
 6. 실제 store artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
@@ -197,14 +206,14 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 - private signing repository와 `match` 암호를 사용할지 결정
 - GitHub Secrets/Variables와 `production` Environment 승인자 설정
 - 실제 Android/iPhone 기기에서 TTS, 화면 리더, interruption 테스트
-- GitHub Pages `/docs` 게시, developer entity/privacy contact 확정, 최종 앱 아이콘과 스크린샷 검토
+- GitHub Pages `/docs` 게시, developer entity/privacy contact 확정, 최종 스크린샷 검토
 
 서명 키와 `.p8`, `.p12`, service account JSON은 채팅이나 저장소 파일로 전달하지 않는다. GitHub Secrets 또는 계정 소유자가 관리하는 비밀 저장소에 직접 등록한다.
 
 ## 9. 다음 실행 순서
 
 1. GitHub OAuth `workflow` scope를 승인하고 로컬 `work`의 누적 merge를 원격에 반영해 CI 결과를 확인한다.
-2. 최종 아이콘과 합성 fixture screenshot을 준비하고 source·store preview를 검증한다.
+2. 합성 fixture screenshot을 준비하고 source·store preview를 검증한다.
 3. CI 문제를 모두 닫은 뒤 Android/iOS 실제 기기 스모크 테스트를 수행한다.
 4. 계정 소유자가 GitHub Pages, store credential과 required reviewer가 있는 `production` environment를 설정한다.
 5. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
@@ -242,8 +251,10 @@ bash scripts/check-android-release-signing.sh
 bash scripts/test-release-contract.sh
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
+ruby scripts/test-app-icon-assets.rb
 ruby scripts/test-store-metadata.rb
 # macOS only
+swiftc -typecheck scripts/generate-app-icons.swift
 bash scripts/test-ios-app-privacy.sh
 bundle install
 bundle exec fastlane lanes
@@ -260,13 +271,14 @@ bash scripts/test-fastlane-contract.sh
 - [x] tag/build/rollout 계약과 Fastlane lane fail-closed 로컬 검증
 - [x] Play Internal/TestFlight 및 required-reviewer production workflow 구현
 - [x] 앱 내 개인정보 안내, 공개 정책/지원 HTML, ko-KR store 문구 초안과 artifact privacy/크기 게이트 구현
+- [x] iOS/store 및 Android legacy·round·adaptive·monochrome 최종 앱 아이콘 적용
 - [ ] 원격 PR CI 통과
 - [ ] Android/iOS 실제 기기 TTS 통과
 - [ ] TalkBack/VoiceOver 핵심 흐름 통과
 - [ ] 30분 연속 재생과 interruption QA 통과
 - [ ] Play Internal/TestFlight 업로드 성공
 - [ ] GitHub Pages 게시와 공개 URL 확인
-- [ ] 최종 앱 아이콘과 store screenshot 준비
+- [ ] 실제 RC store screenshot 준비
 - [ ] production 승인과 단계적 출시 설정
 
 ## 12. 갱신 규칙

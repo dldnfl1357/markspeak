@@ -118,7 +118,7 @@ Android 공식 지침에 맞춰 adaptive layer는 108dp이고 주요 도형은 �
 
 이 값은 Play delivery download size가 아니라 저장소의 회귀 감지 기준이다. Flutter/engine/plugin을 의도적으로 바꿔 예산을 넘기면 PR에서 원인을 기록하고 새 release artifact를 검증한 뒤 기준선을 갱신한다. 크기를 맞추기 위해 서명, symbol 또는 필수 기능을 임의로 제거하지 않는다.
 
-최종 아이콘 적용 뒤 로컬 일회용 JKS release AAB는 `52,182,006 bytes`였다. 아이콘 적용 직전 검증값 `52,160,480 bytes`보다 `21,526 bytes`, 비교 기준선보다 `48,097 bytes` 증가했으며 현재 예산 안이다.
+최종 아이콘 적용 뒤 로컬 일회용 JKS release AAB는 `52,182,168 bytes`였다. 아이콘 적용 직전 검증값 `52,160,480 bytes`보다 `21,688 bytes`, 비교 기준선보다 `48,259 bytes` 증가했으며 현재 예산 안이다.
 
 ## 8. 제출 전 체크리스트
 
