@@ -140,7 +140,7 @@ abstract interface class SpeechEngine {
 
 앱의 재생 상태는 plugin callback을 그대로 노출하지 않고 이 이벤트로 정규화한다.
 
-`getInstalledVoices()`는 plugin 원본 map을 그대로 노출하지 않는다. Android의 `network_required`가 boolean 또는 문자열 `"0"`/`"1"`일 수 있음을 정규화하고, `notInstalled` feature가 있는 항목은 제외한 뒤 안정적인 app-owned voice ID와 locale을 반환한다. `configure()`는 plugin이 locale 또는 voice 선택을 `0`/`false`로 거부하면 `voice_unavailable`, 속도·음높이·볼륨을 거부하면 `configuration_failed`를 던져야 한다. 설정 실패를 늦은 발화 오류로 숨기지 않는다.
+`getInstalledVoices()`는 plugin 원본 map을 그대로 노출하지 않는다. Android의 `network_required`가 boolean 또는 문자열 `"0"`/`"1"`일 수 있음을 정규화하고, `notInstalled` feature가 있는 항목은 제외한 뒤 안정적인 app-owned voice ID와 locale을 반환한다. 명시된 voice는 network 연결이 필요하지 않고 `_`/`-`와 대소문자를 정규화한 locale이 설정과 같을 때만 사용할 수 있다. adapter는 이 조건을 plugin mutation 전에 확인하고, `PlaybackSession`은 조건을 만족하지 않는 저장 voice를 locale 기본 음성으로 폴백한다. `configure()`는 plugin이 locale 또는 voice 선택을 `0`/`false`로 거부하면 `voice_unavailable`, 속도·음높이·볼륨을 거부하면 `configuration_failed`를 던져야 한다. 설정 실패를 늦은 발화 오류로 숨기지 않는다.
 
 엔진 계약에 `resume()`를 강제하지 않는다. 플랫폼별 pause/resume 지원과 callback 의미가 다르기 때문이다. `PlaybackSession.pause()`는 현재 발화를 stop하고 마지막으로 신뢰할 수 있는 offset을 기억한다. `resume()`는 남은 텍스트 또는 현재 세그먼트 처음부터 새 utterance로 다시 요청한다. `SpeechEngineCapabilities`가 range progress를 지원하지 않으면 세그먼트 처음부터 재생하는 것이 명시적인 폴백이다.
 

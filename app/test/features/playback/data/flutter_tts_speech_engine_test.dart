@@ -104,7 +104,7 @@ void main() {
       expect(voices.any((voice) => voice.id == 'voice.ko-KR.missing'), isFalse);
 
       await engine.configure(
-        const VoiceConfiguration(locale: 'ko-KR', voiceId: 'voice.ko-KR'),
+        const VoiceConfiguration(locale: 'ko_KR', voiceId: 'voice.ko-KR'),
       );
       expect(
         platformCalls
@@ -165,6 +165,49 @@ void main() {
         ),
       ),
     );
+
+    await engine.dispose();
+  });
+
+  test('rejects an explicit network-required voice', () async {
+    final engine = FlutterTtsSpeechEngine();
+
+    await expectLater(
+      engine.configure(
+        const VoiceConfiguration(
+          locale: 'ko-KR',
+          voiceId: 'voice.ko-KR.network',
+        ),
+      ),
+      throwsA(
+        isA<SpeechEngineException>().having(
+          (error) => error.code,
+          'code',
+          'voice_unavailable',
+        ),
+      ),
+    );
+    expect(platformCalls.map((call) => call.method), ['getVoices']);
+
+    await engine.dispose();
+  });
+
+  test('rejects an explicit voice from another locale', () async {
+    final engine = FlutterTtsSpeechEngine();
+
+    await expectLater(
+      engine.configure(
+        const VoiceConfiguration(locale: 'en-US', voiceId: 'voice.ko-KR'),
+      ),
+      throwsA(
+        isA<SpeechEngineException>().having(
+          (error) => error.code,
+          'code',
+          'voice_unavailable',
+        ),
+      ),
+    );
+    expect(platformCalls.map((call) => call.method), ['getVoices']);
 
     await engine.dispose();
   });

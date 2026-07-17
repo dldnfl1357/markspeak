@@ -41,7 +41,7 @@
 검증 정책:
 
 - 플랫폼이 voice를 목록에 제공하거나 언어가 설치됐다고 보고하는 것만으로 재생 가능 판정을 하지 않는다. 릴리스 후보 실제 기기에서 한국어·영어 고정 문장의 완료 callback과 가청 출력을 함께 확인한다.
-- Android voice metadata의 문자열 boolean을 정규화하고 `notInstalled` 항목을 제외한다. 비네트워크 음성을 명시 선택한 opt-in 스모크가 실패하면 온라인 음성이나 cloud fallback으로 숨기지 않고 릴리스를 차단한다.
+- Android voice metadata의 문자열 boolean을 정규화하고 `notInstalled` 항목을 제외한다. 저장 voice가 network 연결을 요구하거나 현재 locale과 다르면 선택을 지우고 locale 기본 음성으로 폴백한다. 비네트워크 음성을 명시 선택한 opt-in 스모크가 실패하면 온라인 음성이나 cloud fallback으로 숨기지 않고 릴리스를 차단한다.
 - Simulator/Emulator 결과는 adapter 회귀와 환경 문제 재현 근거로만 사용하며 실제 기기 완료 조건을 대체하지 않는다.
 
 재검토 조건:

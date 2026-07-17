@@ -92,10 +92,11 @@ final class PlaybackSession {
     if (voiceConfiguration != null) {
       var effectiveConfiguration = voiceConfiguration;
       if (voiceConfiguration.voiceId != null) {
-        final voiceAvailable = await _isVoiceAvailable(
+        final voiceUsable = await _isVoiceUsable(
           voiceConfiguration.voiceId!,
+          voiceConfiguration.locale,
         );
-        if (!voiceAvailable) {
+        if (!voiceUsable) {
           voiceFallbackApplied = true;
           effectiveConfiguration = VoiceConfiguration(
             locale: voiceConfiguration.locale,
@@ -449,13 +450,22 @@ final class PlaybackSession {
     }
   }
 
-  Future<bool> _isVoiceAvailable(String voiceId) async {
+  Future<bool> _isVoiceUsable(String voiceId, String locale) async {
     try {
       final voices = await _engine.getInstalledVoices();
-      return voices.any((voice) => voice.id == voiceId);
+      return voices.any(
+        (voice) =>
+            voice.id == voiceId &&
+            !voice.networkRequired &&
+            _normalizedLocale(voice.locale) == _normalizedLocale(locale),
+      );
     } catch (_) {
       return false;
     }
+  }
+
+  static String _normalizedLocale(String locale) {
+    return locale.trim().replaceAll('_', '-').toLowerCase();
   }
 
   int _normalizedOffset(String text, int requestedOffset) {

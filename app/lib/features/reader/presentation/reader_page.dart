@@ -259,7 +259,7 @@ final class _ReaderNotices extends StatelessWidget {
     if (state.playback.voiceFallbackApplied) {
       notices.add((
         icon: Icons.info_outline_rounded,
-        message: '선택했던 음성을 찾지 못해 같은 언어의 시스템 기본 음성을 사용합니다.',
+        message: '선택했던 음성을 사용할 수 없어 같은 언어의 시스템 기본 음성을 사용합니다.',
       ));
     }
     final playbackError = state.playback.status == PlaybackStatus.error
