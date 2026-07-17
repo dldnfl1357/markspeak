@@ -119,7 +119,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 | 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산 | 모든 PR |
 | repository unit | fake filesystem/DB를 사용한 import, delete, progress | 모든 PR |
 | widget | 문서 목록, reader, player control, 오류/빈 상태, 접근성 | 모든 PR |
-| integration | 외부 파일 가져오기 → 내부 복사/SQLite → fake engine 재생/진행 저장 → 앱 트리 폐기·DB 재개방 → 다음 구간 복원/완료 → 내부 복사 삭제 | 모든 PR의 iOS Simulator |
+| integration | 외부 파일 가져오기 → 내부 복사/SQLite → 실제 preferences adapter로 code 정책 저장 → fake engine 재생/진행 저장 → 앱 트리 폐기·DB 재개방 → 설정·다음 구간 복원/완료 → 내부 복사 삭제 | 모든 PR의 iOS Simulator |
 | screenshot integration | 합성 fixture로 빈 목록 → 문서 목록 → reader → 설정 → 개인정보 화면 재현과 PNG capture | 모든 PR의 iOS Simulator, RC 자산 생성 시 host driver |
 | platform TTS smoke | 설치된 오프라인 음성, 한국어·영어 완료, stop 취소와 callback 불변식 | 각 RC의 Android/iOS 실제 기기에서 opt-in 실행 |
 | 실제 기기 | OS TTS, 파일 선택기, lifecycle, interruption, 장시간 재생 | 릴리스 후보 |
