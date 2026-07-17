@@ -12,6 +12,7 @@
 - `scripts/check-android-artifact-size.sh`: Android release AAB 기준선과 허용 증가량의 단일 진입점
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 검사
 - `scripts/generate-app-icons.swift`, `scripts/test-app-icon-assets.rb`: 플랫폼 및 App Store/Google Play listing 앱 아이콘 결정적 생성과 크기/alpha/catalog/용량 계약 검사
+- `scripts/generate-store-graphics.swift`, `scripts/test-store-graphics.rb`: Google Play feature graphic 결정적 생성과 크기/color/safe-area 계약 검사
 - `app/integration_test/store_screenshot_test.dart`, `app/test_driver/store_screenshot_driver.dart`: 합성 fixture 화면 재현과 실제 device PNG 회수
 - `scripts/capture-ios-store-screenshots.sh`, `scripts/normalize-store-screenshots.swift`, `scripts/test-store-screenshots.rb`: iOS 캡처, opaque RGB 정규화와 manifest/해상도/alpha 계약 검사
 - `store/screenshots/`: platform별 screenshot 후보, 한국어 alt text와 fail-closed 승인 상태
@@ -99,7 +100,7 @@ App Store Connect의 현재 초안은 “No, we do not collect data from this ap
 
 `scripts/test-store-metadata.rb`는 식별자와 필드 길이뿐 아니라 외부 원본 보존 및 foreground-only 문구가 빠지면 실패한다.
 
-## 6. Screenshot과 아이콘 계획
+## 6. Screenshot, 아이콘과 feature graphic 계획
 
 실제 release candidate에서 합성 fixture만 사용해 캡처한다. 개인 문서, 실명 파일명, 전체 경로, 알림의 개인 정보가 이미지에 들어가면 안 된다.
 
@@ -121,6 +122,8 @@ Apple은 iPhone 6.9-inch portrait에 `1260x2736`, `1290x2796`, `1320x2868`을 �
 
 Android 공식 지침에 맞춰 adaptive layer는 108dp이고 주요 도형은 중앙 66dp 안전 영역 안에 둔다. Apple용 원본은 1024×1024 정사각형 RGB이며 시스템 mask를 미리 그리지 않는다. Google Play 원본은 512×512 sRGB RGBA이고 모든 픽셀을 불투명한 full-square 배경으로 채운다. Play가 corner radius와 shadow를 동적으로 적용하므로 원본에는 둘 다 넣지 않는다. 기준은 [Android adaptive icon](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive), [Apple app icon](https://developer.apple.com/design/human-interface-guidelines/app-icons/), [Google Play preview assets](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)과 [Google Play icon design](https://developer.android.com/distribute/google-play/resources/icon-design-specifications) 공식 문서다.
 
+Google Play listing에 필수인 feature graphic은 `google-play-feature-graphic-1024x500.png`으로 관리한다. 앱 아이콘을 그대로 확대하지 않고 문서 목록이 음성으로 이어지는 가로 구성을 사용하며, 번역이 필요한 글자·순위·가격·store badge·기기 frame은 넣지 않는다. 생성기는 full-bleed 1024×500 sRGB RGB PNG를 만들고 핵심 page/text/wave 색상이 중앙 safe area 밖으로 나가면 테스트를 실패시킨다. 현재 파일은 자동 계약과 원본 해상도 육안 검토를 통과한 후보이며 Play Console에서 앱 아이콘과 함께 보이는 실제 crop을 확인하기 전에는 최종 승인하지 않는다. [Google Play preview assets](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)은 feature graphic에 1024×500 JPEG 또는 24-bit PNG(no alpha)를 요구한다.
+
 ## 7. Artifact 크기 회귀
 
 이전 승인 상태에서 일회용 JKS로 만든 Android release AAB 비교 기준선은 `52,133,909 bytes`다. CI와 beta workflow는 `scripts/check-android-artifact-size.sh`로 실제 release AAB 크기를 기록하고 기준선보다 `5,242,880 bytes`를 초과해 증가하면 실패한다. 범용 측정 로직은 `scripts/check-artifact-size.sh`에 두되 Android wrapper가 두 숫자의 단일 소스다.
@@ -137,6 +140,7 @@ Android 공식 지침에 맞춰 adaptive layer는 108dp이고 주요 도형은 �
 - [x] background/lock-screen 미보장 문구 포함
 - [x] release AAB 크기 기준선과 급증 차단 구현
 - [x] iOS/App Store, Google Play listing 및 Android legacy·round·adaptive·monochrome 앱 아이콘 적용
+- [x] Google Play 1024×500 opaque feature graphic 후보와 자동 계약 준비
 - [x] 합성 fixture screenshot 재현·캡처·manifest 계약과 iOS 6.9-inch 후보 5장 준비
 - [ ] GitHub Pages 게시 및 두 URL 외부 HTTP 200 확인
 - [ ] Store developer entity와 privacy contact 최종 확정
@@ -152,9 +156,11 @@ ruby scripts/test-store-metadata.rb
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
 ruby scripts/test-app-icon-assets.rb
+ruby scripts/test-store-graphics.rb
 ruby scripts/test-store-screenshots.rb
 # macOS only
 swiftc -typecheck scripts/generate-app-icons.swift
+swiftc -typecheck scripts/generate-store-graphics.swift
 swiftc -typecheck scripts/normalize-store-screenshots.swift
 bash scripts/test-ios-app-privacy.sh
 ```

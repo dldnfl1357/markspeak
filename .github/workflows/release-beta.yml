@@ -90,6 +90,7 @@ jobs:
           bash scripts/test-artifact-size.sh
           bash scripts/test-android-release-privacy.sh
           ruby scripts/test-app-icon-assets.rb
+          ruby scripts/test-store-graphics.rb
           ruby scripts/test-store-metadata.rb
           ruby scripts/test-store-screenshots.rb
           bundle exec fastlane lanes
@@ -269,12 +270,15 @@ jobs:
           flutter test integration_test/store_screenshot_test.dart
           -d "${{ steps.ios-simulator.outputs.device_id }}"
 
-      - name: Verify iOS privacy manifests
+      - name: Verify generated assets and iOS privacy manifests
         run: |
           swiftc -typecheck scripts/generate-app-icons.swift
+          swiftc -typecheck scripts/generate-store-graphics.swift
           swiftc -typecheck scripts/normalize-store-screenshots.swift
           swift scripts/generate-app-icons.swift
+          swift scripts/generate-store-graphics.swift
           ruby scripts/test-app-icon-assets.rb
+          ruby scripts/test-store-graphics.rb
           ruby scripts/test-store-screenshots.rb
           bash scripts/test-ios-app-privacy.sh
           bash scripts/check-ios-app-privacy.sh \
