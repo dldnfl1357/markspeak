@@ -561,6 +561,50 @@ void main() {
     expect(await fileStore.listStagedDeletions(), isEmpty);
   });
 
+  test('open completes startup recovery before returning', () async {
+    final startupRoot = Directory(p.join(root.path, 'startup-success'));
+    final orphan = File(
+      p.join(startupRoot.path, 'documents', 'orphan-id.md.part'),
+    );
+    await orphan.create(recursive: true);
+    final metadataStore = _StartupMetadataStore();
+
+    final initialized = await LocalDocumentRepository.open(
+      metadataStore: metadataStore,
+      fileStore: IoDocumentFileStore(rootDirectory: startupRoot),
+    );
+
+    expect(await orphan.exists(), isFalse);
+    expect(await initialized.listDocuments(), isEmpty);
+    await initialized.close();
+    expect(metadataStore.closeCalls, 1);
+  });
+
+  test('open preserves recovery errors when cleanup close fails', () async {
+    final metadataStore = _StartupMetadataStore(
+      recoveryFailure: const DocumentStorageFailure('startup_recovery_failed'),
+      closeFailuresRemaining: 2,
+    );
+
+    await expectLater(
+      LocalDocumentRepository.open(
+        metadataStore: metadataStore,
+        fileStore: IoDocumentFileStore(
+          rootDirectory: Directory(p.join(root.path, 'startup-failure')),
+        ),
+      ),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'startup_recovery_failed',
+        ),
+      ),
+    );
+
+    expect(metadataStore.closeCalls, 2);
+  });
+
   test(
     'failed metadata close can be retried without reopening access',
     () async {
@@ -601,6 +645,37 @@ void main() {
       expect(metadataStore.closeCalls, 2);
     },
   );
+}
+
+final class _StartupMetadataStore implements DocumentMetadataStore {
+  _StartupMetadataStore({
+    this.recoveryFailure,
+    this.closeFailuresRemaining = 0,
+  });
+
+  final DocumentStorageFailure? recoveryFailure;
+  int closeFailuresRemaining;
+  int closeCalls = 0;
+
+  @override
+  Future<void> close() async {
+    closeCalls++;
+    if (closeFailuresRemaining > 0) {
+      closeFailuresRemaining--;
+      throw const DocumentStorageFailure('metadata_close_failed');
+    }
+  }
+
+  @override
+  Future<List<Document>> listDocuments() async {
+    if (recoveryFailure case final failure?) {
+      throw failure;
+    }
+    return const [];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _RetryableCloseMetadataStore implements DocumentMetadataStore {
