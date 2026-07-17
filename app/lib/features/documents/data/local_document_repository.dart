@@ -18,6 +18,8 @@ import 'document_metadata_store.dart';
 import 'document_storage_layout.dart';
 
 final class LocalDocumentRepository implements DocumentRepository {
+  static const _initializationCleanupAttempts = 2;
+
   factory LocalDocumentRepository({
     required DocumentMetadataStore metadataStore,
     required DocumentFileStore fileStore,
@@ -52,24 +54,34 @@ final class LocalDocumentRepository implements DocumentRepository {
   bool _closed = false;
   bool _metadataClosed = false;
 
+  static Future<LocalDocumentRepository> open({
+    required DocumentMetadataStore metadataStore,
+    required DocumentFileStore fileStore,
+  }) async {
+    final repository = LocalDocumentRepository(
+      metadataStore: metadataStore,
+      fileStore: fileStore,
+    );
+    try {
+      await repository.recoverInterruptedDeletions();
+      await repository.recoverInterruptedImports();
+      return repository;
+    } catch (error, stackTrace) {
+      await repository._closeAfterInitializationFailure();
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
+
   static Future<LocalDocumentRepository> inApplicationSupportDirectory() async {
     final root = await getApplicationSupportDirectory();
     await root.create(recursive: true);
     final database = await DocumentDatabase.open(
       path: p.join(root.path, 'markspeak.sqlite3'),
     );
-    final repository = LocalDocumentRepository(
+    return open(
       metadataStore: database,
       fileStore: IoDocumentFileStore(rootDirectory: root),
     );
-    try {
-      await repository.recoverInterruptedDeletions();
-      await repository.recoverInterruptedImports();
-      return repository;
-    } catch (_) {
-      await repository.close();
-      rethrow;
-    }
   }
 
   @override
@@ -282,6 +294,17 @@ final class LocalDocumentRepository implements DocumentRepository {
       await _fileStore.commitDelete(deletion);
     } on DocumentStorageFailure {
       // Staging remains a durable cleanup record for startup recovery.
+    }
+  }
+
+  Future<void> _closeAfterInitializationFailure() async {
+    for (var attempt = 0; attempt < _initializationCleanupAttempts; attempt++) {
+      try {
+        await close();
+        return;
+      } catch (_) {
+        // Preserve the startup recovery failure while retrying transient cleanup.
+      }
     }
   }
 

@@ -240,6 +240,8 @@ DB 저장이 실패하면 새로 만든 앱 내부 파일을 정리한다. 반�
 
 프로세스가 atomic rename 전 종료되면 `documents/<id>.md.part`, rename 뒤 metadata insert 전 종료되면 metadata 없는 `documents/<id>.md`가 남을 수 있다. repository 시작 시 앱이 생성할 수 있는 safe ID 패턴의 일반 파일만 열거하고 metadata `localPath` snapshot과 대조한다. metadata가 있는 완성본은 유지하고 임시 파일과 metadata 없는 완성본은 staging 삭제한다. 예상 밖 파일·디렉터리·symbolic link는 이 복구가 수정하지 않으며, 정리 중 다시 중단되면 기존 `.trash` 삭제 복구가 다음 시작에 이어서 처리한다.
 
+production repository 생성은 중단 삭제와 중단 import 복구를 모두 마친 뒤에만 초기화된 instance를 반환한다. startup recovery가 실패하면 repository의 논리적 접근을 닫고 backend close를 최초 시도와 한 번의 재시도로 제한해 정리한다. 정리가 함께 실패해도 사용자가 실제로 대응해야 하는 최초 recovery 오류와 stack trace를 보존하며, 부분 초기화된 repository를 presentation에 노출하지 않는다.
+
 파일 adapter는 OS가 제공한 앱 지원 디렉터리를 신뢰 경계로 삼는다. 읽기·존재 확인·atomic 임시 파일·삭제 staging/commit/rollback과 복구 목록을 수행하기 전에 상대 경로의 lexical containment를 확인하고, 루트 아래 이미 존재하는 모든 경로 구성요소를 `followLinks: false`로 검사한다. 하위 디렉터리나 파일이 symbolic link면 `unsafe_local_path`로 실패시켜 손상된 앱 저장소가 외부 원본이나 다른 경로를 따라가 읽거나 변경하지 못하게 한다.
 
 문서 삭제는 내부 파일을 `.trash`에 먼저 staging하고 SQLite의 document row와 cascade progress를 삭제한다. metadata 삭제 성공이 사용자에게 보이는 논리적 commit point다. 그 전의 metadata 실패는 staged 파일을 원위치로 rollback하고 오류를 반환한다. commit point 뒤 staged 파일의 물리 정리가 실패해도 이미 삭제된 문서를 실패로 되돌리지 않으며, staged 경로 자체를 durable cleanup record로 남겨 다음 repository 시작의 중단 삭제 복구가 정리한다.
@@ -294,7 +296,7 @@ CREATE TABLE playback_progress (
 - `documents`는 authoritative metadata다. insert 전과 row를 domain model로 만들기 전에 safe document ID, ID와 정확히 대응하는 `documents/<id>.md`, 정규화된 Markdown 표시명, lowercase SHA-256, 음수가 아닌 크기, 변환 가능한 timestamp와 정확한 `utf-8` encoding을 검증한다. 잘못된 write model은 DB mutation 전에 `database_invalid_document`로 거부한다. 손상 row는 숨기거나 자동 삭제하지 않고 `database_corrupt_document`로 전체 읽기와 시작 복구를 중단해 내부 복사본을 보존한다.
 - `playback_progress`는 원문이 아닌 재생 편의용 파생 데이터다. 저장 전 safe document ID와 음수가 아닌 index/offset을 검증해 `database_invalid_progress`로 잘못된 mutation을 막는다. row를 domain model로 만들기 전에도 document ID, 정수 타입, 음수가 아닌 index/offset, `completed`의 0/1 값과 timestamp 변환 가능성을 검증한다. 유효하지 않으면 문서 metadata나 내부 파일을 삭제하지 않고 progress만 없는 것으로 취급해 처음부터 재생하며, 다음 정상 progress 저장이 같은 row를 덮어쓴다.
 - 설정은 `shared_preferences`의 versioned JSON payload 한 key에 저장해 locale·voice·속도·음높이·code 정책이 한 backend mutation으로 바뀌게 한다. payload가 없을 때만 이전 다중 key를 읽고, payload가 존재하지만 손상됐거나 지원하지 않는 version이면 stale legacy 값을 되살리지 않고 안전한 기본값을 사용한다. 이 계약은 앱 수준 부분 적용을 막지만 platform storage의 물리적 내구성을 별도로 보장하지는 않는다. 문서/진행 위치는 SQLite에 둔다.
-- repository와 database는 close 시작 시 논리적으로 닫혀 새 읽기·쓰기를 거부하지만 backend handle 종료 완료 여부는 별도로 관리한다. backend close가 실패하면 닫힌 상태를 다시 열지 않은 채 후속 close로 물리 정리를 재시도할 수 있어야 한다. 동시에 호출된 database close는 하나의 in-flight 종료를 공유하고, 성공 뒤 반복 호출은 no-op이다.
+- repository와 database는 close 시작 시 논리적으로 닫혀 새 읽기·쓰기를 거부하지만 backend handle 종료 완료 여부는 별도로 관리한다. backend close가 실패하면 닫힌 상태를 다시 열지 않은 채 후속 close로 물리 정리를 재시도할 수 있어야 한다. 동시에 호출된 database close는 하나의 in-flight 종료를 공유하고, 성공 뒤 반복 호출은 no-op이다. startup recovery 실패 정리는 이 재시도 가능 close를 최대 두 번 사용하되 cleanup 오류로 최초 recovery 오류를 가리지 않는다.
 
 ## 7. 오류 모델
 
