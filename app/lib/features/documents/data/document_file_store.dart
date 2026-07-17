@@ -11,6 +11,8 @@ typedef AtomicFileMove = Future<void> Function(File source, String destination);
 abstract interface class DocumentFileStore {
   Future<void> writeAtomically(String relativePath, List<int> bytes);
 
+  Future<void> replaceAtomically(String relativePath, List<int> bytes);
+
   Future<List<int>> read(String relativePath);
 
   Future<bool> exists(String relativePath);
@@ -59,14 +61,44 @@ final class IoDocumentFileStore implements DocumentFileStore {
   }
 
   @override
-  Future<void> writeAtomically(String relativePath, List<int> bytes) async {
+  Future<void> writeAtomically(String relativePath, List<int> bytes) {
+    return _writeAtomically(
+      relativePath,
+      bytes,
+      replaceExisting: false,
+      failureCode: 'file_write_failed',
+    );
+  }
+
+  @override
+  Future<void> replaceAtomically(String relativePath, List<int> bytes) {
+    return _writeAtomically(
+      relativePath,
+      bytes,
+      replaceExisting: true,
+      failureCode: 'file_replace_failed',
+    );
+  }
+
+  Future<void> _writeAtomically(
+    String relativePath,
+    List<int> bytes, {
+    required bool replaceExisting,
+    required String failureCode,
+  }) async {
     File? temporary;
     try {
       final destination = File(await _resolve(relativePath));
       temporary = File(await _resolve('$relativePath.part'));
       await destination.parent.create(recursive: true);
-      if (await destination.exists() ||
-          await Directory(destination.path).exists()) {
+      if (await Directory(destination.path).exists()) {
+        throw const DocumentStorageFailure('file_collision');
+      }
+      final destinationExists = await destination.exists();
+      if (replaceExisting && !destinationExists) {
+        throw const DocumentStorageFailure('file_replace_missing');
+      }
+      if (!replaceExisting && destinationExists) {
         throw const DocumentStorageFailure('file_collision');
       }
       if (await temporary.exists()) {
@@ -83,7 +115,7 @@ final class IoDocumentFileStore implements DocumentFileStore {
       if (temporary != null) {
         await _deleteIfPresent(temporary);
       }
-      throw const DocumentStorageFailure('file_write_failed');
+      throw DocumentStorageFailure(failureCode);
     }
   }
 

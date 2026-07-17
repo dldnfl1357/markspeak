@@ -138,8 +138,14 @@ final class LocalDocumentRepository implements DocumentRepository {
         contentHash,
       );
       if (existing != null) {
-        if (!await _fileStore.exists(existing.localPath)) {
-          await _fileStore.writeAtomically(existing.localPath, bytes);
+        try {
+          await _readStoredCopy(existing);
+        } on CorruptDocumentCopyFailure {
+          if (await _fileStore.exists(existing.localPath)) {
+            await _fileStore.replaceAtomically(existing.localPath, bytes);
+          } else {
+            await _fileStore.writeAtomically(existing.localPath, bytes);
+          }
         }
         final openedAt = _now();
         await _metadataStore.updateLastOpenedAt(existing.id, openedAt);
@@ -237,16 +243,7 @@ final class LocalDocumentRepository implements DocumentRepository {
       if (document == null) {
         throw const DocumentNotFoundFailure();
       }
-      final actualSizeBytes = await _fileStore.lengthIfExists(
-        document.localPath,
-      );
-      if (actualSizeBytes == null ||
-          actualSizeBytes != document.sizeBytes ||
-          actualSizeBytes > maximumFileBytes) {
-        throw const CorruptDocumentCopyFailure();
-      }
-      final bytes = await _fileStore.read(document.localPath);
-      final markdown = _decodeStoredCopy(document, bytes);
+      final markdown = await _readStoredCopy(document);
       final openedAt = _now();
       await _metadataStore.updateLastOpenedAt(document.id, openedAt);
       final progress = await _metadataStore.loadProgress(document.id);
@@ -290,6 +287,17 @@ final class LocalDocumentRepository implements DocumentRepository {
     }
     _decodeUtf8(bytes);
     return bytes;
+  }
+
+  Future<String> _readStoredCopy(Document document) async {
+    final actualSizeBytes = await _fileStore.lengthIfExists(document.localPath);
+    if (actualSizeBytes == null ||
+        actualSizeBytes != document.sizeBytes ||
+        actualSizeBytes > maximumFileBytes) {
+      throw const CorruptDocumentCopyFailure();
+    }
+    final bytes = await _fileStore.read(document.localPath);
+    return _decodeStoredCopy(document, bytes);
   }
 
   Future<void> _removeImportedFile(String localPath) async {

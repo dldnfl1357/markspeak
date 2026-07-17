@@ -129,6 +129,87 @@ void main() {
     expect(await repository.listDocuments(), hasLength(1));
   });
 
+  test('reimport repairs a corrupt internal copy before reuse', () async {
+    final first = await repository.importSource(
+      _MemoryDocumentSource.text('first.md', '복구할 원래 내용'),
+    );
+    final progress = PlaybackProgress(
+      documentId: first.document.id,
+      segmentIndex: 2,
+      segmentOffset: 4,
+      completed: false,
+      updatedAt: now,
+    );
+    await repository.save(progress);
+    final internalCopy = File(
+      p.joinAll([root.path, ...p.posix.split(first.document.localPath)]),
+    );
+    const corruptContent = '손상된 다른 내용';
+    final corruptBytes = utf8.encode(corruptContent);
+    expect(corruptBytes, hasLength(first.document.sizeBytes));
+    await internalCopy.writeAsBytes(corruptBytes, flush: true);
+    now = DateTime.utc(2026, 7, 16, 11);
+
+    final duplicate = await repository.importSource(
+      _MemoryDocumentSource.text('replacement.markdown', '복구할 원래 내용'),
+    );
+
+    expect(duplicate.alreadyImported, isTrue);
+    expect(duplicate.document.id, first.document.id);
+    expect(duplicate.document.lastOpenedAt, now);
+    expect(await internalCopy.readAsString(), '복구할 원래 내용');
+    final retainedProgress = await repository.loadProgress(first.document.id);
+    expect(retainedProgress?.segmentIndex, progress.segmentIndex);
+    expect(retainedProgress?.segmentOffset, progress.segmentOffset);
+    expect(retainedProgress?.completed, progress.completed);
+    expect(await repository.listDocuments(), hasLength(1));
+  });
+
+  test('failed corrupt-copy repair preserves prior state', () async {
+    final first = await repository.importSource(
+      _MemoryDocumentSource.text('first.md', '교체 실패 원래 내용'),
+    );
+    final progress = PlaybackProgress(
+      documentId: first.document.id,
+      segmentIndex: 1,
+      segmentOffset: 3,
+      completed: false,
+      updatedAt: now,
+    );
+    await repository.save(progress);
+    final internalCopy = File(
+      p.joinAll([root.path, ...p.posix.split(first.document.localPath)]),
+    );
+    const corruptContent = '교체 실패 손상 내용';
+    final corruptBytes = utf8.encode(corruptContent);
+    expect(corruptBytes, hasLength(first.document.sizeBytes));
+    await internalCopy.writeAsBytes(corruptBytes, flush: true);
+    fileStore.failReplaceAtomically = true;
+    now = DateTime.utc(2026, 7, 16, 11);
+
+    await expectLater(
+      repository.importSource(
+        _MemoryDocumentSource.text('replacement.md', '교체 실패 원래 내용'),
+      ),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'file_replace_failed',
+        ),
+      ),
+    );
+
+    expect(await internalCopy.readAsString(), corruptContent);
+    final retained = (await repository.listDocuments()).single;
+    expect(retained.id, first.document.id);
+    expect(retained.lastOpenedAt, first.document.lastOpenedAt);
+    final retainedProgress = await repository.loadProgress(first.document.id);
+    expect(retainedProgress?.segmentIndex, progress.segmentIndex);
+    expect(retainedProgress?.segmentOffset, progress.segmentOffset);
+    expect(retainedProgress?.completed, progress.completed);
+  });
+
   test('failed reimport repair does not advance document recency', () async {
     final first = await repository.importSource(
       _MemoryDocumentSource.text('first.md', '복구 실패 내용'),
@@ -805,6 +886,7 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
 
   final DocumentFileStore _delegate;
   bool failCommitDelete = false;
+  bool failReplaceAtomically = false;
   bool failWriteAtomically = false;
   int readCalls = 0;
 
@@ -838,6 +920,14 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
   Future<List<int>> read(String relativePath) {
     readCalls++;
     return _delegate.read(relativePath);
+  }
+
+  @override
+  Future<void> replaceAtomically(String relativePath, List<int> bytes) {
+    if (failReplaceAtomically) {
+      throw const DocumentStorageFailure('file_replace_failed');
+    }
+    return _delegate.replaceAtomically(relativePath, bytes);
   }
 
   @override
