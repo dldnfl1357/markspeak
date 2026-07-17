@@ -300,6 +300,45 @@ void main() {
     },
   );
 
+  test('corrupt metadata aborts recovery without deleting its file', () async {
+    final imported = await repository.importSource(
+      _MemoryDocumentSource.text('corrupt.md', '보존할 내부 복사본'),
+    );
+    await repository.close();
+    final path = p.join(root.path, 'test.sqlite3');
+    final rawDatabase = await databaseFactoryFfi.openDatabase(path);
+    await rawDatabase.update(
+      'documents',
+      {'size_bytes': -1},
+      where: 'id = ?',
+      whereArgs: [imported.document.id],
+    );
+    await rawDatabase.close();
+    database = await DocumentDatabase.open(
+      path: path,
+      factory: databaseFactoryFfi,
+    );
+    repository = LocalDocumentRepository(
+      metadataStore: database,
+      fileStore: fileStore,
+      idGenerator: () => ids.removeAt(0),
+      clock: () => now,
+    );
+
+    await expectLater(
+      repository.recoverInterruptedImports(),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'database_corrupt_document',
+        ),
+      ),
+    );
+
+    expect(await fileStore.exists(imported.document.localPath), isTrue);
+  });
+
   test('rejects unsupported extensions without creating storage', () async {
     await expectLater(
       repository.importSource(_MemoryDocumentSource.text('notes.txt', 'text')),
