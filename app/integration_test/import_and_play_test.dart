@@ -13,6 +13,8 @@ import 'package:markdown_voice/features/documents/data/file_document_import_sour
 import 'package:markdown_voice/features/documents/data/local_document_repository.dart';
 import 'package:markdown_voice/features/documents/domain/document_import_source.dart';
 import 'package:markdown_voice/features/playback/domain/speech_engine.dart';
+import 'package:markdown_voice/features/reader/domain/speech_segment.dart';
+import 'package:markdown_voice/features/settings/data/shared_preferences_reader_preferences_store.dart';
 import 'package:markdown_voice/features/settings/domain/reader_preferences.dart';
 import 'package:markdown_voice/providers.dart';
 import 'package:path/path.dart' as p;
@@ -21,7 +23,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'imports an external file, restores progress after relaunch, completes playback, and deletes only the internal copy',
+    'imports an external file, restores progress and preferences after relaunch, completes playback, and deletes only the internal copy',
     (tester) async {
       final sourceRoot = await Directory.systemTemp.createTemp(
         'markspeak-integration-source-',
@@ -30,21 +32,31 @@ void main() {
         'markspeak-integration-app-',
       );
       final sourceFile = File(p.join(sourceRoot.path, 'integration.md'));
-      const markdown = '# 통합 테스트\n\n첫 문단을 읽습니다.';
+      const markdown = '# 통합 테스트\n\n```dart\nfinal answer = 42;\n```';
       await sourceFile.writeAsString(markdown, flush: true);
 
       var repository = await _openRepository(applicationRoot);
+      final preferencesStore = SharedPreferencesReaderPreferencesStore();
+      final originalPreferences = await preferencesStore.load();
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
-        await repository.close();
-        if (await applicationRoot.exists()) {
-          await applicationRoot.delete(recursive: true);
-        }
-        if (await sourceRoot.exists()) {
-          await sourceRoot.delete(recursive: true);
+        try {
+          await repository.close();
+        } finally {
+          try {
+            await preferencesStore.save(originalPreferences);
+          } finally {
+            if (await applicationRoot.exists()) {
+              await applicationRoot.delete(recursive: true);
+            }
+            if (await sourceRoot.exists()) {
+              await sourceRoot.delete(recursive: true);
+            }
+          }
         }
       });
+      await preferencesStore.save(ReaderPreferences.defaults);
 
       final picker = _SingleDocumentPicker(
         FileDocumentImportSource(
@@ -76,13 +88,28 @@ void main() {
       expect(await internalCopy.readAsString(), markdown);
       expect(await sourceFile.readAsString(), markdown);
 
+      await tester.tap(find.byKey(const Key('reader-settings')));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('원문 읽기'));
+      await tester.tap(find.byKey(const Key('settings-apply')));
+      await tester.pumpAndSettle();
+
+      expect(
+        (await SharedPreferencesReaderPreferencesStore().load())
+            .codeBlockPolicy,
+        CodeBlockPolicy.readAloud,
+      );
+      expect(find.text('final answer = 42;'), findsWidgets);
+
       await tester.tap(find.byKey(const Key('playback-primary')));
       await _pumpUntil(tester, () => firstEngine.calls.length == 1);
       expect(firstEngine.calls.single.text, '통합 테스트');
 
       firstEngine.complete(firstEngine.calls.single.id);
       await _pumpUntil(tester, () => firstEngine.calls.length == 2);
-      expect(firstEngine.calls.last.text, '첫 문단을 읽습니다.');
+      expect(firstEngine.calls.last.text, 'final answer = 42;');
       final savedBeforeRelaunch = await repository.loadProgress(imported.id);
       expect(savedBeforeRelaunch?.segmentIndex, 1);
       expect(savedBeforeRelaunch?.completed, isFalse);
@@ -115,7 +142,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('playback-primary')));
       await _pumpUntil(tester, () => relaunchedEngine.calls.length == 1);
-      expect(relaunchedEngine.calls.single.text, '첫 문단을 읽습니다.');
+      expect(relaunchedEngine.calls.single.text, 'final answer = 42;');
 
       relaunchedEngine.complete(relaunchedEngine.calls.single.id);
       await _pumpUntil(
@@ -174,9 +201,6 @@ Widget _testApp({
       documentRepositoryProvider.overrideWith((ref) async => repository),
       documentPickerProvider.overrideWithValue(picker),
       speechEngineFactoryProvider.overrideWithValue(() => engine),
-      readerPreferencesStoreProvider.overrideWithValue(
-        _MemoryReaderPreferencesStore(),
-      ),
     ],
     child: const MarkdownVoiceApp(),
   );
@@ -212,18 +236,6 @@ final class _SingleDocumentPicker implements DocumentPicker {
 final class _NullDocumentPicker implements DocumentPicker {
   @override
   Future<DocumentImportSource?> pickMarkdownDocument() async => null;
-}
-
-final class _MemoryReaderPreferencesStore implements ReaderPreferencesStore {
-  ReaderPreferences _preferences = ReaderPreferences.defaults;
-
-  @override
-  Future<ReaderPreferences> load() async => _preferences;
-
-  @override
-  Future<void> save(ReaderPreferences preferences) async {
-    _preferences = preferences;
-  }
 }
 
 final class _FakeSpeechEngine implements SpeechEngine {

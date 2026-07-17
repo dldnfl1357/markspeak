@@ -51,7 +51,7 @@ dart run tool/benchmark_large_document.dart --sizes-mib=1,5
 flutter build appbundle --debug
 ```
 
-부팅된 Android Emulator 또는 iOS Simulator에서 파일 복사·SQLite·reader·fake TTS·진행 저장, 앱 트리 폐기와 DB 재개방 뒤 다음 구간 복원, 내부 복사 삭제를 잇는 통합 테스트를 실행한다. 실제 OS 프로세스 종료·재실행은 릴리스 기기에서 별도로 확인한다.
+부팅된 Android Emulator 또는 iOS Simulator에서 파일 복사·SQLite·reader, production preferences adapter의 코드 읽기 정책 저장, fake TTS·진행 저장, 앱 트리 폐기와 DB 재개방 뒤 설정·다음 구간 복원, 내부 복사 삭제를 잇는 통합 테스트를 실행한다. 실제 OS 프로세스 종료·재실행은 릴리스 기기에서 별도로 확인한다.
 
 ```bash
 flutter test integration_test/import_and_play_test.dart -d <device-id>
