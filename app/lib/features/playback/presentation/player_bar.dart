@@ -33,6 +33,7 @@ final class PlayerBar extends StatelessWidget {
     final currentNumber = hasSegments ? playback.segmentIndex + 1 : 0;
     final primaryEnabled =
         controlsEnabled &&
+        playback.isPrepared &&
         hasSegments &&
         playback.status != PlaybackStatus.loading &&
         playback.status != PlaybackStatus.idle;
@@ -95,6 +96,7 @@ final class PlayerBar extends StatelessWidget {
                   label: '이전 구간',
                   onPressed:
                       controlsEnabled &&
+                          playback.isPrepared &&
                           hasSegments &&
                           playback.segmentIndex > 0
                       ? onPrevious
@@ -105,13 +107,14 @@ final class PlayerBar extends StatelessWidget {
                   key: const Key('playback-primary'),
                   onPressed: primaryEnabled ? onPlayOrPause : null,
                   icon: Icon(_primaryIcon(playback.status)),
-                  label: Text(_primaryLabel(playback.status)),
+                  label: Text(_primaryLabel(playback)),
                 ),
                 _PlayerIconButton(
                   widgetKey: const Key('playback-next'),
                   label: '다음 구간',
                   onPressed:
                       controlsEnabled &&
+                          playback.isPrepared &&
                           hasSegments &&
                           playback.segmentIndex < segmentCount - 1
                       ? onNext
@@ -123,6 +126,7 @@ final class PlayerBar extends StatelessWidget {
                   label: '재생 정지',
                   onPressed:
                       controlsEnabled &&
+                          playback.isPrepared &&
                           (playback.status == PlaybackStatus.playing ||
                               playback.status == PlaybackStatus.paused)
                       ? onStop
@@ -137,8 +141,11 @@ final class PlayerBar extends StatelessWidget {
     );
   }
 
-  static String _primaryLabel(PlaybackStatus status) {
-    return switch (status) {
+  static String _primaryLabel(PlaybackState playback) {
+    if (playback.status == PlaybackStatus.error && !playback.isPrepared) {
+      return '재생 준비 필요';
+    }
+    return switch (playback.status) {
       PlaybackStatus.playing => '일시정지',
       PlaybackStatus.paused => '계속 재생',
       PlaybackStatus.completed => '처음부터 재생',

@@ -76,9 +76,13 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
     if (_isDisposed) {
       return;
     }
-    await stop();
-    _isDisposed = true;
-    await _events.close();
+    try {
+      await stop();
+    } finally {
+      _isDisposed = true;
+      _currentUtteranceId = null;
+      await _events.close();
+    }
   }
 
   @override
@@ -180,7 +184,7 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
     }
     final utteranceId = _currentUtteranceId;
     try {
-      await _plugin.stop();
+      _requirePluginSuccess(await _plugin.stop(), code: 'stop_failed');
     } catch (_) {
       if (utteranceId != null) {
         _terminalize(SpeechEngineEvent.failed(utteranceId, 'stop_failed'));

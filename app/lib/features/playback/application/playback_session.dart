@@ -64,6 +64,7 @@ final class PlaybackSession {
       segmentIndex: initialSegmentIndex,
       segmentCount: segments.length,
       segmentOffset: 0,
+      isPrepared: false,
       voiceFallbackApplied: false,
     );
 
@@ -78,6 +79,7 @@ final class PlaybackSession {
         segmentIndex: 0,
         segmentCount: 0,
         segmentOffset: 0,
+        isPrepared: false,
         voiceFallbackApplied: false,
         errorCode: _errorCode(error, fallback: 'stop_failed'),
       );
@@ -114,6 +116,7 @@ final class PlaybackSession {
           status: PlaybackStatus.error,
           segmentIndex: initialSegmentIndex,
           segmentOffset: 0,
+          isPrepared: false,
           voiceFallbackApplied: voiceFallbackApplied,
           errorCode: _errorCode(error, fallback: 'configuration_failed'),
         );
@@ -125,13 +128,15 @@ final class PlaybackSession {
       status: PlaybackStatus.ready,
       segmentIndex: initialSegmentIndex,
       segmentOffset: 0,
+      isPrepared: true,
       voiceFallbackApplied: voiceFallbackApplied,
     );
   });
 
   Future<void> play() => _executor.run(() async {
     _ensureActive();
-    if (_segments.isEmpty ||
+    if (!_state.isPrepared ||
+        _segments.isEmpty ||
         _state.status == PlaybackStatus.idle ||
         _state.status == PlaybackStatus.loading ||
         _state.status == PlaybackStatus.playing) {
@@ -168,6 +173,7 @@ final class PlaybackSession {
       _setState(
         status: PlaybackStatus.error,
         segmentOffset: _resumeOffset,
+        isPrepared: false,
         errorCode: _errorCode(error, fallback: 'stop_failed'),
       );
       return;
@@ -178,7 +184,9 @@ final class PlaybackSession {
 
   Future<void> resume() => _executor.run(() async {
     _ensureActive();
-    if (_state.status != PlaybackStatus.paused || _segments.isEmpty) {
+    if (!_state.isPrepared ||
+        _state.status != PlaybackStatus.paused ||
+        _segments.isEmpty) {
       return;
     }
     await _startCurrentSegment(requestedOffset: _resumeOffset);
@@ -200,6 +208,7 @@ final class PlaybackSession {
       _setState(
         status: PlaybackStatus.error,
         segmentOffset: 0,
+        isPrepared: false,
         errorCode: _errorCode(error, fallback: 'stop_failed'),
       );
       return;
@@ -210,7 +219,9 @@ final class PlaybackSession {
 
   Future<void> next() => _executor.run(() async {
     _ensureActive();
-    if (_segments.isEmpty || _state.status == PlaybackStatus.loading) {
+    if (!_state.isPrepared ||
+        _segments.isEmpty ||
+        _state.status == PlaybackStatus.loading) {
       return;
     }
     final target = _state.segmentIndex + 1;
@@ -222,7 +233,9 @@ final class PlaybackSession {
 
   Future<void> previous() => _executor.run(() async {
     _ensureActive();
-    if (_segments.isEmpty || _state.status == PlaybackStatus.loading) {
+    if (!_state.isPrepared ||
+        _segments.isEmpty ||
+        _state.status == PlaybackStatus.loading) {
       return;
     }
     final target = math.max(0, _state.segmentIndex - 1);
@@ -241,14 +254,23 @@ final class PlaybackSession {
     _disposed = true;
     _generation++;
     _activeUtterance = null;
-    await _engineSubscription.cancel();
+    try {
+      await _engineSubscription.cancel();
+    } catch (_) {
+      // Continue releasing the engine and state stream independently.
+    }
     try {
       await _engine.stop();
     } catch (_) {
       // Disposal still owns cleanup when the platform stop call fails.
     }
-    await _engine.dispose();
-    await _states.close();
+    try {
+      await _engine.dispose();
+    } catch (_) {
+      // State listeners must still close when the platform cleanup fails.
+    } finally {
+      await _states.close();
+    }
   });
 
   Future<void> _moveTo(int targetIndex) async {
@@ -263,6 +285,7 @@ final class PlaybackSession {
       } catch (error) {
         _setState(
           status: PlaybackStatus.error,
+          isPrepared: false,
           errorCode: _errorCode(error, fallback: 'stop_failed'),
         );
         return;
@@ -290,6 +313,9 @@ final class PlaybackSession {
     required int requestedOffset,
     int attempt = 0,
   }) async {
+    if (!_state.isPrepared) {
+      return;
+    }
     if (_segments.isEmpty) {
       _setState(status: PlaybackStatus.ready, segmentOffset: 0);
       return;
@@ -489,6 +515,7 @@ final class PlaybackSession {
     int? segmentIndex,
     int? segmentCount,
     int? segmentOffset,
+    bool? isPrepared,
     bool? voiceFallbackApplied,
     String? errorCode,
   }) {
@@ -499,6 +526,7 @@ final class PlaybackSession {
       segmentCount: segmentCount ?? _state.segmentCount,
       segmentOffset: segmentOffset ?? _state.segmentOffset,
       generation: _generation,
+      isPrepared: isPrepared ?? _state.isPrepared,
       voiceFallbackApplied: voiceFallbackApplied ?? _state.voiceFallbackApplied,
       errorCode: errorCode,
     );

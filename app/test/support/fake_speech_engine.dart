@@ -5,15 +5,23 @@ import 'package:markdown_voice/features/playback/domain/speech_engine.dart';
 final class FakeSpeechEngine implements SpeechEngine {
   FakeSpeechEngine({
     List<InstalledVoice> installedVoices = const [],
+    List<Object> configureErrors = const [],
     List<Object> speakErrors = const [],
+    List<Object?> stopErrors = const [],
+    this.disposeError,
     this.capabilities = const SpeechEngineCapabilities(
       supportsRangeProgress: true,
     ),
   }) : installedVoices = List.unmodifiable(installedVoices),
-       speakErrors = List.of(speakErrors);
+       configureErrors = List.of(configureErrors),
+       speakErrors = List.of(speakErrors),
+       stopErrors = List.of(stopErrors);
 
   final List<InstalledVoice> installedVoices;
+  final List<Object> configureErrors;
   final List<Object> speakErrors;
+  final List<Object?> stopErrors;
+  final Object? disposeError;
   final SpeechEngineCapabilities capabilities;
   final calls = <SpeechUtterance>[];
   final configurations = <VoiceConfiguration>[];
@@ -29,6 +37,9 @@ final class FakeSpeechEngine implements SpeechEngine {
   Future<void> configure(VoiceConfiguration configuration) async {
     _ensureActive();
     configurations.add(configuration);
+    if (configureErrors.isNotEmpty) {
+      throw configureErrors.removeAt(0);
+    }
   }
 
   @override
@@ -38,6 +49,10 @@ final class FakeSpeechEngine implements SpeechEngine {
     }
     isDisposed = true;
     await _events.close();
+    final error = disposeError;
+    if (error != null) {
+      throw error;
+    }
   }
 
   void emit(SpeechEngineEvent event) {
@@ -78,6 +93,12 @@ final class FakeSpeechEngine implements SpeechEngine {
   Future<void> stop() async {
     _ensureActive();
     stopCalls++;
+    if (stopErrors.isNotEmpty) {
+      final error = stopErrors.removeAt(0);
+      if (error != null) {
+        throw error;
+      }
+    }
   }
 
   void _ensureActive() {

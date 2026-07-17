@@ -91,6 +91,53 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
+  testWidgets(
+    'configuration failure disables controls until settings reprepare playback',
+    (tester) async {
+      final engine = FakeSpeechEngine(
+        configureErrors: const [SpeechEngineException('configuration_failed')],
+      );
+      await tester.pumpWidget(
+        readerTestApp(
+          documentId: 'document-a',
+          repository: FakeDocumentRepository(documents: [fakeOpenedDocument()]),
+          engine: engine,
+          preferencesStore: MemoryReaderPreferencesStore(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('음성 설정을 적용하지 못했어요. 다른 음성을 선택해 주세요.'), findsOneWidget);
+      expect(find.text('재생 준비 필요'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('playback-primary')))
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('reader-settings')))
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(find.byKey(const Key('reader-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-apply')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('재생'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('playback-primary')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(engine.configurations, hasLength(2));
+    },
+  );
+
   testWidgets('code policy setting recompiles speech and is persisted', (
     tester,
   ) async {

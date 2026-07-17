@@ -17,8 +17,101 @@ void main() {
     expect(harness.session.state.documentId, 'document-a');
     expect(harness.session.state.segmentCount, 2);
     expect(harness.session.state.segmentIndex, 0);
+    expect(harness.session.state.isPrepared, isTrue);
     expect(harness.engine.stopCalls, 1);
   });
+
+  test(
+    'configuration failure blocks playback until a fresh open succeeds',
+    () async {
+      final harness = _createHarness(
+        configureErrors: const [SpeechEngineException('configuration_failed')],
+      );
+
+      await harness.open(
+        voiceConfiguration: const VoiceConfiguration(locale: 'ko-KR'),
+      );
+
+      expect(harness.session.state.status, PlaybackStatus.error);
+      expect(harness.session.state.errorCode, 'configuration_failed');
+      expect(harness.session.state.isPrepared, isFalse);
+
+      await Future.wait([
+        harness.session.play(),
+        harness.session.next(),
+        harness.session.previous(),
+      ]);
+
+      expect(harness.engine.calls, isEmpty);
+      expect(harness.session.state.segmentIndex, 0);
+      expect(harness.session.state.status, PlaybackStatus.error);
+
+      await harness.open(
+        voiceConfiguration: const VoiceConfiguration(locale: 'ko-KR'),
+      );
+      await harness.session.play();
+
+      expect(harness.session.state.isPrepared, isTrue);
+      expect(harness.session.state.status, PlaybackStatus.playing);
+      expect(harness.engine.calls, hasLength(1));
+    },
+  );
+
+  test(
+    'stop failure blocks controls until a fresh open stops the engine',
+    () async {
+      final harness = _createHarness(
+        stopErrors: const [null, SpeechEngineException('stop_failed')],
+      );
+      await harness.open();
+      await harness.session.play();
+
+      await harness.session.pause();
+
+      expect(harness.session.state.status, PlaybackStatus.error);
+      expect(harness.session.state.errorCode, 'stop_failed');
+      expect(harness.session.state.isPrepared, isFalse);
+
+      await Future.wait([
+        harness.session.play(),
+        harness.session.next(),
+        harness.session.previous(),
+      ]);
+
+      expect(harness.engine.calls, hasLength(1));
+      expect(harness.session.state.segmentIndex, 0);
+
+      await harness.open();
+      await harness.session.play();
+
+      expect(harness.session.state.isPrepared, isTrue);
+      expect(harness.session.state.status, PlaybackStatus.playing);
+      expect(harness.engine.calls, hasLength(2));
+    },
+  );
+
+  test(
+    'dispose closes state listeners despite platform cleanup failures',
+    () async {
+      final harness = _createHarness(
+        stopErrors: const [null, SpeechEngineException('stop_failed')],
+        disposeError: const SpeechEngineException('dispose_failed'),
+      );
+      await harness.open();
+      var statesClosed = false;
+      final subscription = harness.session.states.listen(
+        (_) {},
+        onDone: () => statesClosed = true,
+      );
+
+      await harness.session.dispose();
+
+      expect(harness.engine.isDisposed, isTrue);
+      expect(statesClosed, isTrue);
+      await expectLater(harness.session.play(), throwsStateError);
+      await subscription.cancel();
+    },
+  );
 
   test('duplicate concurrent play calls enqueue one utterance', () async {
     final harness = _createHarness();
@@ -136,6 +229,7 @@ void main() {
     expect(harness.engine.calls, hasLength(2));
     expect(harness.session.state.status, PlaybackStatus.error);
     expect(harness.session.state.errorCode, 'engine_crash');
+    expect(harness.session.state.isPrepared, isTrue);
   });
 
   test('a synchronous speak exception also retries only once', () async {
@@ -215,6 +309,7 @@ void main() {
     expect(harness.session.state.status, PlaybackStatus.error);
     expect(harness.session.state.errorCode, 'progress_save_failed');
     expect(harness.session.state.segmentIndex, 0);
+    expect(harness.session.state.isPrepared, isTrue);
     expect(harness.engine.calls, hasLength(1));
   });
 
@@ -363,11 +458,17 @@ void main() {
 _Harness _createHarness({
   bool supportsRangeProgress = true,
   List<InstalledVoice> installedVoices = const [],
+  List<Object> configureErrors = const [],
   List<Object> speakErrors = const [],
+  List<Object?> stopErrors = const [],
+  Object? disposeError,
 }) {
   final engine = FakeSpeechEngine(
     installedVoices: installedVoices,
+    configureErrors: configureErrors,
     speakErrors: speakErrors,
+    stopErrors: stopErrors,
+    disposeError: disposeError,
     capabilities: SpeechEngineCapabilities(
       supportsRangeProgress: supportsRangeProgress,
     ),

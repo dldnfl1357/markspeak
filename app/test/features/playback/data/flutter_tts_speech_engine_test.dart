@@ -229,6 +229,71 @@ void main() {
     await engine.dispose();
   });
 
+  test('maps a rejected stop result and terminalizes the utterance', () async {
+    platformResults['stop'] = 0;
+    final engine = FlutterTtsSpeechEngine();
+    final events = <SpeechEngineEvent>[];
+    final subscription = engine.events.listen(events.add);
+    await engine.speak(
+      const SpeechUtterance(id: 'utterance-stop-failure', text: '정지 실패'),
+    );
+
+    await expectLater(
+      engine.stop(),
+      throwsA(
+        isA<SpeechEngineException>().having(
+          (error) => error.code,
+          'code',
+          'stop_failed',
+        ),
+      ),
+    );
+    await null;
+
+    expect(events, hasLength(1));
+    expect(events.single, isA<SpeechFailedEvent>());
+    expect((events.single as SpeechFailedEvent).code, 'stop_failed');
+
+    platformResults['stop'] = 1;
+    await subscription.cancel();
+    await engine.dispose();
+  });
+
+  test('dispose closes events even when the platform stop fails', () async {
+    platformResults['stop'] = false;
+    final engine = FlutterTtsSpeechEngine();
+    var eventsClosed = false;
+    final subscription = engine.events.listen(
+      (_) {},
+      onDone: () => eventsClosed = true,
+    );
+
+    await expectLater(
+      engine.dispose(),
+      throwsA(
+        isA<SpeechEngineException>().having(
+          (error) => error.code,
+          'code',
+          'stop_failed',
+        ),
+      ),
+    );
+
+    expect(eventsClosed, isTrue);
+    await expectLater(
+      engine.configure(const VoiceConfiguration(locale: 'ko-KR')),
+      throwsA(
+        isA<SpeechEngineException>().having(
+          (error) => error.code,
+          'code',
+          'engine_disposed',
+        ),
+      ),
+    );
+    await engine.dispose();
+    await subscription.cancel();
+  });
+
   test('rejects an explicit network-required voice', () async {
     final engine = FlutterTtsSpeechEngine();
 
