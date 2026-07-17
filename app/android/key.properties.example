@@ -1,0 +1,6 @@
+# Copy this file to key.properties for local release builds. Never commit that copy.
+# Relative storeFile paths are resolved from app/android/.
+storeFile=keystore/upload.jks
+storePassword=replace-with-keystore-password
+keyAlias=replace-with-upload-key-alias
+keyPassword=replace-with-key-password

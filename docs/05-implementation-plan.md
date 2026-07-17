@@ -105,6 +105,8 @@
 
 ## Milestone 5. 출시 안정화
 
+현재 상태: PR CI와 Android upload signing의 fail-closed 경로를 구현했다. 실제 upload key/스토어 계정 연결, tag 기반 beta 배포, 스토어 자산과 실제 기기 QA는 남아 있다.
+
 작업:
 
 - Android upload signing/Play App Signing

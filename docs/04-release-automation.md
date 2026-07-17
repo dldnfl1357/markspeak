@@ -138,24 +138,32 @@ gem "fastlane"
 
 ## 7. Android signing
 
-`app/android/key.properties`는 Git에 넣지 않는다. CI가 job 안에서 생성한다.
+`app/android/key.properties`는 Git에 넣지 않는다. 로컬에서는 `key.properties.example`을 복사해 실제 값으로 바꿀 수 있다. 태그 배포 CI는 비밀값을 파일에 다시 쓰지 않고 아래 환경변수를 Gradle에 직접 전달한다.
+
+| 환경변수 | Gradle 속성 |
+| --- | --- |
+| `ANDROID_KEYSTORE_PATH` | `storeFile` |
+| `ANDROID_KEYSTORE_PASSWORD` | `storePassword` |
+| `ANDROID_KEY_ALIAS` | `keyAlias` |
+| `ANDROID_KEY_PASSWORD` | `keyPassword` |
 
 ```bash
 mkdir -p app/android/keystore
 printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode \
   > app/android/keystore/upload.jks
+export ANDROID_KEYSTORE_PATH="keystore/upload.jks"
 ```
 
 `key.properties` 개념 예시:
 
 ```properties
 storeFile=keystore/upload.jks
-storePassword=${ANDROID_KEYSTORE_PASSWORD}
-keyAlias=${ANDROID_KEY_ALIAS}
-keyPassword=${ANDROID_KEY_PASSWORD}
+storePassword=replace-with-keystore-password
+keyAlias=replace-with-upload-key-alias
+keyPassword=replace-with-key-password
 ```
 
-실제 파일을 만들 때 shell 환경 변수를 안전하게 주입한다. 값이 비어 있으면 build를 즉시 실패시킨다. Gradle release build는 `key.properties`가 없을 때 debug key로 폴백하지 말고 명확히 실패해야 한다.
+`key.properties`와 환경변수는 필드별로 환경변수를 우선한다. 값이 비어 있거나 `storeFile`이 실제 파일이 아니면 release task를 즉시 실패시킨다. Debug build는 서명 재료 없이 계속 빌드할 수 있지만 release build는 절대 debug key로 폴백하지 않는다. 이 계약은 `scripts/check-android-release-signing.sh`가 검증한다.
 
 Play에는 upload key만 CI에 제공한다. Play App Signing의 app signing key를 CI로 내보내지 않는다.
 
@@ -244,7 +252,14 @@ end
 
 처음 `match`로 인증서/profile을 만들 때는 보안 영향을 이해한 계정 관리자가 로컬에서 수행한다. CI는 `readonly: true`만 사용한다.
 
-## 9. PR CI 예시
+## 9. PR CI
+
+현재 구현은 `.github/workflows/ci.yml`이다. Pull request와 `work`/`main` push에서 Flutter 3.44.6과 Java 17을 고정하고 다음 두 job을 병렬로 실행한다.
+
+- Ubuntu 24.04: format, analyze, test coverage, signing fail-closed 검사, debug AAB
+- macOS 15: unsigned iOS Simulator debug build
+
+workflow 권한은 `contents: read`뿐이며 checkout credential을 남기지 않는다. 같은 PR의 이전 실행은 취소한다. 외부 action은 검증한 release의 전체 commit SHA로 고정한다.
 
 workflow 핵심 단계:
 
@@ -254,31 +269,41 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, work]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
+          flutter-version: "3.44.6"
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze
       - run: flutter test --coverage
+      - run: bash ../scripts/check-android-release-signing.sh
       - run: flutter build appbundle --debug
 ```
 
-Action major version 예시는 작성 시점 기준의 형태다. 실제 저장소에 넣을 때 최신 stable major와 changelog를 확인하고, 공급망 보안을 강화하려면 검증된 commit SHA로 고정한다.
+위 SHA는 주석의 release tag를 검증한 시점의 값이다. Dependabot이나 정기 점검으로 새 release를 검토하되 tag 문자열만으로 바꾸지 않는다.
 
 ## 10. 태그 기반 beta 배포
 
