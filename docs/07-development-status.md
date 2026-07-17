@@ -9,13 +9,14 @@
 ## 1. 요약
 
 - 문서 가져오기부터 Markdown 표시, 온디바이스 TTS 재생, 진행 위치 복원까지 MVP 핵심 흐름이 구현됐다.
-- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 102개로 검증했다.
+- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 108개로 검증했다.
 - UTF-8 1 MiB 이상 Markdown 컴파일을 별도 Dart isolate로 분리했고, 결정적 1/5 MiB benchmark와 CI 응답성 예산으로 UI isolate 동기 파싱 재유입을 차단한다.
 - Android release candidate의 process-cold Activity 표시 `TotalTime`을 기본 5회 측정해 median·최악값을 기록하는 도구를 추가했다. debug·미설치·비정상 timing은 실패시키고 Emulator와 실제 기기 근거를 구분한다. 이 값은 문서 목록 준비 완료가 아니므로 NFR-001 실제 기기 QA를 대체하지 않는다.
 - 빈/채워진 문서 목록, reader light/dark, 설정과 개인정보 화면은 Flutter의 label·Android/iOS tap target·text contrast 지침을 통과하며 200% 글자 핵심 흐름도 자동 검증한다.
 - Android Emulator와 iOS Simulator import 통합 테스트 1개가 외부 원본 파일 import, 앱 내부 복사와 SQLite, production preferences adapter의 코드 읽기 정책, AST 발화, fake TTS 진행 저장, 앱 트리 폐기와 DB 재개방 뒤 설정·다음 구간 복원, 완료와 앱 내부 복사 삭제를 한 흐름으로 검증한다. 테스트 전 설정은 종료 시 원복하며, 실제 OS 프로세스 종료·재실행은 실제 기기 gate로 유지한다.
 - opt-in platform TTS smoke는 설치된 비네트워크 한국어·영어 voice, 완료 callback과 stop 취소 불변식을 실제 adapter로 검사한다. iOS Simulator의 2개 callback 테스트는 통과했지만 실제 기기·가청 출력 근거는 아니며, Android AVD의 한국어 Google TTS 서비스 오류도 숨기지 않고 검출한다.
 - Android `TextToSpeech`의 음성 데이터·network·output·service·synthesis·invalid request 숫자 오류는 app-owned code로 정규화한다. 알 수 없는 callback은 `platform_speech_error`로 축소하고, UI에는 plugin 원문 대신 복구 행동을 안내한다.
+- 설정 또는 stop 실패로 기존 발화 종료가 불확실하면 `PlaybackSession`이 준비 상태를 해제해 재생·이전·다음 명령과 UI 제어를 차단한다. 새 `open()`에서 stop과 설정이 모두 성공해야 복구하며, 플랫폼 정리 실패에도 app-owned stream을 닫는다.
 - P0의 FR 12개와 NFR 8개를 자동 test·checker·build 또는 실제 기기 QA에 연결했다. 요구사항 행 digest, ID 누락·중복·순서와 repository-local 근거 경로를 CI 계약으로 고정한다.
 - Git tracked/untracked documentation 18개의 fenced code, local link와 Markdown heading anchor를 CI에서 검사한다. compiler fixture는 의도적으로 malformed Markdown과 미존재 asset을 포함하므로 제품 문서 corpus에서 분리한다.
 - Git 추적 대상의 signing·service-account·environment 파일과 private-key 본문을 차단하고, production Dart logging은 원문·파일명·경로를 포함하지 않는 metadata-only 진단 1곳만 allowlist한다.
@@ -44,7 +45,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `c3f9006` Android cold-start measurement contract merge 이후 현재 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `38bde96` playback recovery safety merge 이후 현재 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -64,10 +65,11 @@
 | 재실행 진행 복원 커밋 | `270fc04` `test(integration): verify progress restoration after relaunch` |
 | 재실행 설정 복원 커밋 | `f2deeac` `test(integration): restore reader settings across relaunch` |
 | Android 콜드 스타트 측정 커밋 | `77f49cd` `test(performance): add Android cold-start measurement contract` |
+| 재생 실패 안전성 커밋 | `22fa47c` `fix(playback): block unsafe recovery after engine failures` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration과 Android cold-start measurement contract를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 56개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract와 playback recovery safety를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 59개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -84,7 +86,7 @@
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 회귀 차단
 - `app/ios/ExportOptions.plist`, `app/ios/Runner.xcodeproj`: readonly match 기반 manual App Store signing 설정
 - `app/integration_test/import_and_play_test.dart`: 실제 SQLite/file/preferences adapter와 fake TTS를 잇고 앱 트리 폐기·DB 재개방 뒤 설정·다음 구간 복원을 확인하는 Android/iOS 통합 흐름
-- `app/lib/features/playback/data/flutter_tts_speech_engine.dart`, `app/test/features/playback/data/flutter_tts_speech_engine_test.dart`: plugin 설정 거부, Android network flag·미설치 voice 필터, online/locale 불일치 선검증과 Android 숫자 오류의 app-owned code 정규화 계약
+- `app/lib/features/playback/application/playback_session.dart`, `app/lib/features/playback/data/flutter_tts_speech_engine.dart`, 관련 unit/widget 테스트: plugin 설정·정지 거부, Android network flag·미설치 voice 필터, online/locale 불일치 선검증, Android 숫자 오류 정규화, unsafe recovery 차단과 dispose stream 정리 계약
 - `app/lib/core/presentation/error_messages.dart`, `app/test/core/presentation/error_messages_test.dart`: 정규화된 TTS 오류별 행동 가능한 한국어 안내와 알 수 없는 code의 안전한 폴백
 - `docs/09-requirement-traceability.md`, `scripts/test-requirement-traceability.rb`: P0 20개 항목의 자동·수동 근거, 요구사항 digest와 ID·경로 무결성 계약
 - `scripts/test-documentation.rb`: Markdown parser fixture를 제외한 Git 문서 corpus의 code fence, repository-local link와 heading anchor 계약
@@ -109,7 +111,7 @@
 | --- | --- | --- | --- |
 | 0. 저장소와 위험 제거 | 진행 | Flutter 프로젝트, `com.woori.markspeak`, `SpeechEngine`, 설정 거부·network/missing/mismatched voice와 platform 숫자 오류를 app-owned code로 정규화하고 저장 선택을 안전하게 폴백하는 adapter/session, opt-in platform smoke | Android/iOS 실제 기기에서 한국어·영어 재생·가청 출력과 callback 순서 확인 |
 | 1. Markdown compiler | 완료 | AST 기반 변환, 11개 fixture, 긴 한국어·Unicode·표·코드·HTML/YAML 처리, 1 MiB 이상 isolate와 성능 회귀 게이트 | 실제 문서 청취 피드백과 저사양 기기 5 MiB memory 측정으로 규칙·임계값 조정 |
-| 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장 | 실제 OS callback 지연과 interruption 검증 |
+| 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장, 설정·정지 실패 뒤 unsafe recovery 차단과 재준비 | 실제 OS callback 지연과 interruption 검증 |
 | 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Android/iOS의 앱 트리 폐기·DB 재개방 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, 앱 내 개인정보/지원 고지, production preferences로 설정·진행을 복원하는 import-to-relaunch-to-completion 통합 테스트, 자동 label/tap target/contrast와 200% 글자 계약 | 실제 TalkBack/VoiceOver focus·발음·rotor와 앱 TTS 충돌 검증 |
 | 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, Android cold-start 측정 도구, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | OAuth scope 갱신 후 원격 CI, 실제 기기 cold-start, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
@@ -139,6 +141,7 @@
 - 마지막 완료 세그먼트와 음성, locale, 속도, 음높이, 코드 정책을 로컬에 저장한다.
 - 선택한 음성이 사라졌거나 network 연결을 요구하거나 현재 locale과 다르면 저장 선택을 지우고 같은 locale의 기본 음성으로 폴백한다.
 - Android platform 오류는 원시 숫자·문자열 대신 app-owned code로 상태 머신에 전달하고, 최종 실패에는 음성 다운로드·오프라인 음성 선택·TTS 또는 오디오 설정 확인을 안내한다.
+- 설정·정지 실패 뒤에는 재생과 queue 이동을 비활성화하고, 읽기 설정을 다시 적용해 stop·설정을 성공한 뒤에만 재개한다.
 
 ## 5. 2026-07-17 검증 기록
 
@@ -149,9 +152,10 @@
 | Flutter/Dart | Flutter 3.44.6, Dart 3.12.2 |
 | `dart format --output=none --set-exit-if-changed .` | 58개 Dart 파일, 변경 0건 |
 | `flutter analyze` | 문제 0건 |
-| `flutter test --coverage` | 102개 테스트 통과 |
-| `FlutterTtsSpeechEngine` adapter 계약 | Android 문자열 `network_required`의 `0`/`1` 정규화, `notInstalled` 제외, locale·voice·속성 설정 거부, online/locale 불일치 voice의 mutation 전 거부와 Android 오류 숫자 정규화를 포함한 10개 통과 |
-| TTS 오류 메시지 계약 | 정규화된 6개 오류 code의 행동 가능한 한국어 안내와 알 수 없는 code의 원문 비노출 폴백 1개 통과 |
+| `flutter test` | 108개 테스트 통과 |
+| `FlutterTtsSpeechEngine` adapter 계약 | Android 문자열 `network_required`의 `0`/`1` 정규화, `notInstalled` 제외, locale·voice·속성·stop 거부, online/locale 불일치 voice의 mutation 전 거부, Android 오류 숫자 정규화와 stop 실패 중 dispose stream 정리를 포함한 12개 통과 |
+| TTS 오류 메시지 계약 | 정규화된 7개 오류 code의 행동 가능한 한국어 안내와 알 수 없는 code의 원문 비노출 폴백 1개 통과 |
+| 재생 실패 복구 계약 | 설정·stop 실패 시 `isPrepared=false`, play/previous/next 차단, 새 open 성공 뒤 복구, session/adapter dispose 실패 중 stream 종료를 state machine unit 3개·adapter unit 2개·widget 1개로 검증 |
 | P0 요구사항 추적성 계약 | FR 12개·NFR 8개의 digest, ID 누락·중복·순서, 자동/수동 근거와 repository-local 경로 검사 통과 |
 | Markdown 문서 무결성 계약 | fixture를 제외한 Git Markdown 18개의 code fence·local link·heading anchor 통과. 임시 probe의 unclosed fence, missing file, missing anchor를 각각 의도대로 거부한 뒤 probe 제거 |
 | 민감정보·logging 계약 | 221개 Git 추적 경로 중 180개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
