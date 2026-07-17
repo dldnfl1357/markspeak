@@ -248,7 +248,9 @@ controller는 repository와 picker 참조를 첫 `await` 전에 확보한다. pi
 4. session이 현재 세그먼트를 engine에 전달한다.
 5. engine 완료 이벤트가 오면 다음 세그먼트로 이동하고 progress를 저장한다.
 
-reader controller가 설정 재컴파일, session 재준비 또는 설정 저장을 기다리는 동안 화면이 dispose될 수 있다. 각 `await` 경계 뒤 `ref.mounted`와 현재 `PlaybackSession` identity를 함께 확인하고, 폐기됐으면 더 이상 notifier state를 쓰지 않은 채 작업 결과를 취소로 반환한다. 이미 시작된 로컬 저장 호출은 완료될 수 있지만 폐기된 화면이나 교체된 session을 갱신하면 안 된다.
+reader controller는 초기 build가 시작될 때 repository future, preferences store, compiler와 engine factory를 첫 `await` 전에 캡처한다. repository 준비, 문서 open, 설정 load와 compile이 각각 끝난 뒤 `ref.mounted`를 확인하고, 폐기됐으면 다음 I/O나 engine/session 생성을 시작하지 않는다. 비동기 경계 뒤 폐기된 `ref`에서 새 provider를 읽으면 안 된다.
+
+session을 만든 뒤 설정 재컴파일, session 재준비 또는 설정 저장을 기다리는 동안에도 화면이 dispose될 수 있다. 각 `await` 경계 뒤 `ref.mounted`와 현재 `PlaybackSession` identity를 함께 확인하고, 폐기됐으면 더 이상 notifier state를 쓰지 않은 채 작업 결과를 취소로 반환한다. 이미 시작된 로컬 저장 호출은 완료될 수 있지만 폐기된 화면이나 교체된 session을 갱신하면 안 된다.
 
 ## 6. 저장 및 migration
 
