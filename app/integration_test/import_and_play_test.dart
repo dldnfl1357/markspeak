@@ -1,0 +1,203 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:markdown_voice/app/app.dart';
+import 'package:markdown_voice/features/documents/application/import_document.dart';
+import 'package:markdown_voice/features/documents/data/document_database.dart';
+import 'package:markdown_voice/features/documents/data/document_file_store.dart';
+import 'package:markdown_voice/features/documents/data/file_document_import_source.dart';
+import 'package:markdown_voice/features/documents/data/local_document_repository.dart';
+import 'package:markdown_voice/features/documents/domain/document_import_source.dart';
+import 'package:markdown_voice/features/playback/domain/speech_engine.dart';
+import 'package:markdown_voice/features/settings/domain/reader_preferences.dart';
+import 'package:markdown_voice/providers.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'imports an external file, completes playback, persists progress, and deletes only the internal copy',
+    (tester) async {
+      final sourceRoot = await Directory.systemTemp.createTemp(
+        'markspeak-integration-source-',
+      );
+      final applicationRoot = await Directory.systemTemp.createTemp(
+        'markspeak-integration-app-',
+      );
+      final sourceFile = File(p.join(sourceRoot.path, 'integration.md'));
+      const markdown = '# 통합 테스트\n\n첫 문단을 읽습니다.';
+      await sourceFile.writeAsString(markdown, flush: true);
+
+      final database = await DocumentDatabase.open(
+        path: p.join(applicationRoot.path, 'markspeak.sqlite3'),
+      );
+      final repository = LocalDocumentRepository(
+        metadataStore: database,
+        fileStore: IoDocumentFileStore(rootDirectory: applicationRoot),
+        idGenerator: () => 'integration-document',
+        clock: () => DateTime.utc(2026, 7, 17, 4),
+      );
+      addTearDown(() async {
+        await repository.close();
+        if (await applicationRoot.exists()) {
+          await applicationRoot.delete(recursive: true);
+        }
+        if (await sourceRoot.exists()) {
+          await sourceRoot.delete(recursive: true);
+        }
+      });
+
+      final picker = _SingleDocumentPicker(
+        FileDocumentImportSource(
+          path: sourceFile.path,
+          displayName: 'integration.md',
+          declaredSizeBytes: await sourceFile.length(),
+        ),
+      );
+      final engine = _FakeSpeechEngine();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            documentRepositoryProvider.overrideWith((ref) async => repository),
+            documentPickerProvider.overrideWithValue(picker),
+            speechEngineFactoryProvider.overrideWithValue(() => engine),
+            readerPreferencesStoreProvider.overrideWithValue(
+              _MemoryReaderPreferencesStore(),
+            ),
+          ],
+          child: const MarkdownVoiceApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('들을 문서를 가져와 보세요'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('import-document-empty')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('integration.md'), findsOneWidget);
+      expect(find.text('구간 1 / 2'), findsOneWidget);
+      final imported = (await repository.listDocuments()).single;
+      final internalCopy = File(
+        p.join(applicationRoot.path, imported.localPath),
+      );
+      expect(await internalCopy.readAsString(), markdown);
+      expect(await sourceFile.readAsString(), markdown);
+
+      await tester.tap(find.byKey(const Key('playback-primary')));
+      await _pumpUntil(tester, () => engine.calls.length == 1);
+      expect(engine.calls.single.text, '통합 테스트');
+
+      engine.complete(engine.calls.single.id);
+      await _pumpUntil(tester, () => engine.calls.length == 2);
+      expect(engine.calls.last.text, '첫 문단을 읽습니다.');
+
+      engine.complete(engine.calls.last.id);
+      await _pumpUntil(
+        tester,
+        () => find.text('처음부터 재생').evaluate().isNotEmpty,
+      );
+      final completed = await repository.loadProgress(imported.id);
+      expect(completed?.segmentIndex, 1);
+      expect(completed?.completed, isTrue);
+
+      await tester.tap(find.byType(BackButton));
+      await _pumpUntil(
+        tester,
+        () => find.textContaining('끝까지 재생함').evaluate().isNotEmpty,
+      );
+      expect((await repository.loadProgress(imported.id))?.completed, isTrue);
+      expect(find.textContaining('끝까지 재생함'), findsOneWidget);
+
+      await tester.pumpAndSettle();
+      final deleteButton = find.byTooltip('integration.md 삭제');
+      await tester.ensureVisible(deleteButton);
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '삭제'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('들을 문서를 가져와 보세요'), findsOneWidget);
+      expect(await repository.listDocuments(), isEmpty);
+      expect(await internalCopy.exists(), isFalse);
+      expect(await sourceFile.readAsString(), markdown);
+    },
+  );
+}
+
+Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
+  for (var attempt = 0; attempt < 100; attempt++) {
+    if (condition()) {
+      await tester.pump();
+      return;
+    }
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  fail('Timed out while waiting for the integration flow to settle.');
+}
+
+final class _SingleDocumentPicker implements DocumentPicker {
+  _SingleDocumentPicker(this._source);
+
+  final DocumentImportSource _source;
+  bool _selected = false;
+
+  @override
+  Future<DocumentImportSource?> pickMarkdownDocument() async {
+    if (_selected) {
+      return null;
+    }
+    _selected = true;
+    return _source;
+  }
+}
+
+final class _MemoryReaderPreferencesStore implements ReaderPreferencesStore {
+  ReaderPreferences _preferences = ReaderPreferences.defaults;
+
+  @override
+  Future<ReaderPreferences> load() async => _preferences;
+
+  @override
+  Future<void> save(ReaderPreferences preferences) async {
+    _preferences = preferences;
+  }
+}
+
+final class _FakeSpeechEngine implements SpeechEngine {
+  final calls = <SpeechUtterance>[];
+  final _events = StreamController<SpeechEngineEvent>.broadcast(sync: true);
+
+  @override
+  Stream<SpeechEngineEvent> get events => _events.stream;
+
+  @override
+  Future<void> configure(VoiceConfiguration configuration) async {}
+
+  void complete(String utteranceId) {
+    _events.add(SpeechEngineEvent.completed(utteranceId));
+  }
+
+  @override
+  Future<void> dispose() => _events.close();
+
+  @override
+  Future<SpeechEngineCapabilities> getCapabilities() async {
+    return const SpeechEngineCapabilities(supportsRangeProgress: false);
+  }
+
+  @override
+  Future<List<InstalledVoice>> getInstalledVoices() async => const [];
+
+  @override
+  Future<void> speak(SpeechUtterance utterance) async {
+    calls.add(utterance);
+  }
+
+  @override
+  Future<void> stop() async {}
+}
