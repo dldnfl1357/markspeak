@@ -142,6 +142,18 @@ abstract interface class SpeechEngine {
 
 `getInstalledVoices()`는 plugin 원본 map을 그대로 노출하지 않는다. Android의 `network_required`가 boolean 또는 문자열 `"0"`/`"1"`일 수 있음을 정규화하고, `notInstalled` feature가 있는 항목은 제외한 뒤 안정적인 app-owned voice ID와 locale을 반환한다. 명시된 voice는 network 연결이 필요하지 않고 `_`/`-`와 대소문자를 정규화한 locale이 설정과 같을 때만 사용할 수 있다. adapter는 이 조건을 plugin mutation 전에 확인하고, `PlaybackSession`은 조건을 만족하지 않는 저장 voice를 locale 기본 음성으로 폴백한다. `configure()`는 plugin이 locale 또는 voice 선택을 `0`/`false`로 거부하면 `voice_unavailable`, 속도·음높이·볼륨을 거부하면 `configuration_failed`를 던져야 한다. 설정 실패를 늦은 발화 오류로 숨기지 않는다.
 
+Android `TextToSpeech`의 숫자 오류는 adapter 밖으로 그대로 보내지 않는다. 현재 `flutter_tts` 4.2.5가 전달하는 고정 callback 형식을 완전히 일치시킨 경우에만 아래 app-owned code로 바꾸고, 형식이나 숫자가 알려지지 않았으면 `platform_speech_error`로 축소한다. callback 원문은 UI나 로그에 넣지 않는다.
+
+| Android 오류 | 숫자 | app-owned code |
+| --- | ---: | --- |
+| `ERROR_NOT_INSTALLED_YET` | -9 | `voice_data_missing` |
+| `ERROR_NETWORK_TIMEOUT`, `ERROR_NETWORK` | -7, -6 | `speech_network_unavailable` |
+| `ERROR_OUTPUT` | -5 | `speech_output_failed` |
+| `ERROR_SERVICE` | -4 | `speech_service_unavailable` |
+| `ERROR_SYNTHESIS` | -3 | `speech_synthesis_failed` |
+| `ERROR_INVALID_REQUEST` | -8 | `speech_request_invalid` |
+| 그 밖의 숫자, iOS 또는 알 수 없는 형식 | - | `platform_speech_error` |
+
 엔진 계약에 `resume()`를 강제하지 않는다. 플랫폼별 pause/resume 지원과 callback 의미가 다르기 때문이다. `PlaybackSession.pause()`는 현재 발화를 stop하고 마지막으로 신뢰할 수 있는 offset을 기억한다. `resume()`는 남은 텍스트 또는 현재 세그먼트 처음부터 새 utterance로 다시 요청한다. `SpeechEngineCapabilities`가 range progress를 지원하지 않으면 세그먼트 처음부터 재생하는 것이 명시적인 폴백이다.
 
 ### 4.2 MarkdownSpeechCompiler
@@ -286,6 +298,8 @@ final class SpeechPlaybackFailure extends AppFailure {}
 - 사용자 메시지 key
 - 재시도 가능 여부
 - 사용자가 취할 수 있는 다음 행동
+
+TTS failure message는 app-owned code만 입력으로 받는다. 음성 데이터가 없으면 기기 TTS 설정의 오프라인 음성 다운로드, network 오류면 다운로드된 음성 선택, service·output 오류면 기기 TTS·오디오 상태 확인, synthesis·request 오류면 재시도 또는 다른 음성 선택을 안내한다. 알려지지 않은 code도 plugin exception 문자열을 보간하지 않고 일반적인 TTS 점검 메시지로 폴백한다.
 
 로그에는 원문 Markdown과 전체 파일 경로를 넣지 않는다.
 

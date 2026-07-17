@@ -212,9 +212,9 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
     _plugin.setCancelHandler(() {
       _terminalizeForCurrent(SpeechEngineEvent.cancelled);
     });
-    _plugin.setErrorHandler((_) {
+    _plugin.setErrorHandler((message) {
       _terminalizeForCurrent(
-        (id) => SpeechEngineEvent.failed(id, 'platform_speech_error'),
+        (id) => SpeechEngineEvent.failed(id, _normalizePluginError(message)),
       );
     });
   }
@@ -279,6 +279,22 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
     if (result == 0 || result == false) {
       throw SpeechEngineException(code);
     }
+  }
+
+  static String _normalizePluginError(Object? message) {
+    final match = RegExp(
+      r'^Error from TextToSpeech \(speak\) - (-?\d+)$',
+    ).firstMatch(message?.toString().trim() ?? '');
+    final errorCode = int.tryParse(match?.group(1) ?? '');
+    return switch (errorCode) {
+      -9 => 'voice_data_missing',
+      -6 || -7 => 'speech_network_unavailable',
+      -5 => 'speech_output_failed',
+      -4 => 'speech_service_unavailable',
+      -3 => 'speech_synthesis_failed',
+      -8 => 'speech_request_invalid',
+      _ => 'platform_speech_error',
+    };
   }
 }
 

@@ -13,7 +13,7 @@
 
 ## Milestone 0. 저장소와 위험 제거
 
-현재 상태: `SpeechEngine`, fake와 `flutter_tts` adapter를 구현했고, opt-in platform 스모크가 오프라인 한국어·영어 voice metadata, 완료 callback, stop 취소 불변식을 검사한다. adapter와 `PlaybackSession`은 network 연결이 필요하거나 현재 locale과 다른 저장 voice를 거부해 locale 기본 음성으로 폴백하고 선택을 지운다. iOS Simulator callback 경로는 통과했지만 가청 출력이나 실제 기기를 증명하지 않는다. Android 15 Google APIs AVD는 영어 완료와 stop은 수행하지만 설치됐다고 광고한 한국어 voice 합성에서 Google TTS `ERROR_SERVICE(-4)`를 반환한다. 따라서 양 플랫폼 실제 기기 완료 조건은 계속 열어 둔다.
+현재 상태: `SpeechEngine`, fake와 `flutter_tts` adapter를 구현했고, opt-in platform 스모크가 오프라인 한국어·영어 voice metadata, 완료 callback, stop 취소 불변식을 검사한다. adapter와 `PlaybackSession`은 network 연결이 필요하거나 현재 locale과 다른 저장 voice를 거부해 locale 기본 음성으로 폴백하고 선택을 지운다. Android TTS 숫자 오류는 app-owned code와 행동 가능한 한국어 메시지로 정규화하고 원시 callback 문자열은 노출하지 않는다. iOS Simulator callback 경로는 통과했지만 가청 출력이나 실제 기기를 증명하지 않는다. Android 15 Google APIs AVD는 영어 완료와 stop은 수행하지만 설치됐다고 광고한 한국어 voice 합성에서 Google TTS `ERROR_SERVICE(-4)`를 반환하며, 앱에서는 `speech_service_unavailable`로 관측된다. 따라서 양 플랫폼 실제 기기 완료 조건은 계속 열어 둔다.
 
 작업:
 
@@ -22,6 +22,7 @@
 - Android/iOS 기본 앱 실제 기기 실행
 - `SpeechEngine`과 fake 작성
 - 한국어/영어 TTS spike
+- platform TTS 오류 code 정규화와 행동 가능한 오류 UI
 - AGENTS.md의 명령이 현재 환경에서 맞는지 갱신
 
 완료 조건:

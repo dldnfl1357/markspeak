@@ -152,7 +152,13 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 - 음성이 사라졌을 때 locale 기본 음성 폴백
 - 저장 음성이 network 연결을 요구하거나 현재 locale과 다를 때 선택을 지우고 locale 기본 음성으로 폴백
 
-### 5.3 파일 처리 필수 테스트
+### 5.3 TTS adapter 필수 테스트
+
+- Android `TextToSpeech`의 `ERROR_NOT_INSTALLED_YET`, network/timeout, output, service, synthesis와 invalid request 숫자를 app-owned code로 정규화
+- 알 수 없는 숫자와 callback 문자열은 `platform_speech_error`로 축소하고 원문을 event/UI에 노출하지 않음
+- 정규화한 code마다 사용자가 취할 수 있는 다음 행동을 한국어 메시지로 제공
+
+### 5.4 파일 처리 필수 테스트
 
 - 경로 traversal 문자가 있는 파일명 정규화
 - 동일 이름의 다른 파일 충돌 없음
@@ -190,7 +196,7 @@ flutter test \
   -d <physical-device-id>
 ```
 
-이 테스트는 플랫폼 voice ID, 이름과 locale의 유효성·고유성을 확인하고, `network_required`가 아닌 한국어/영어 음성을 명시 선택한다. stop은 started 뒤 단 하나의 cancelled terminal만 허용하며, 고정 문장 완료는 terminal 중복과 progress 범위 오류를 거부하고 제품 정책과 같이 한 번만 재시도한다. 기본 실행에서는 skip해 일반 CI의 Simulator/Emulator callback을 실제 기기 증거로 오인하지 않게 한다. callback 통과는 가청 출력, 비행기 모드 또는 장시간 안정성을 증명하지 않으므로 아래 수동 표를 대체하지 않는다.
+이 테스트는 플랫폼 voice ID, 이름과 locale의 유효성·고유성을 확인하고, `network_required`가 아닌 한국어/영어 음성을 명시 선택한다. stop은 started 뒤 단 하나의 cancelled terminal만 허용하며, 고정 문장 완료는 terminal 중복과 progress 범위 오류를 거부하고 제품 정책과 같이 한 번만 재시도한다. 실패 보고에는 정규화된 app-owned code만 사용해 plugin 원문이나 숫자가 test/UI 경계를 넘지 않는지도 확인한다. 기본 실행에서는 skip해 일반 CI의 Simulator/Emulator callback을 실제 기기 증거로 오인하지 않게 한다. callback 통과는 가청 출력, 비행기 모드 또는 장시간 안정성을 증명하지 않으므로 아래 수동 표를 대체하지 않는다.
 
 다만 fake가 통과해도 실제 OS 동작은 증명되지 않는다. 다음 항목은 Android/iOS 각각 실제 기기에서 확인한다.
 
