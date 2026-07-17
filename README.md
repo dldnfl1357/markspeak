@@ -58,6 +58,13 @@ flutter test integration_test/import_and_play_test.dart -d <device-id>
 flutter test integration_test/store_screenshot_test.dart -d <simulator-udid>
 ```
 
+서명된 non-debuggable Android 릴리스 후보의 process-cold Activity 표시 시간을 기본 5회 측정한다. 결과는 document-list 준비 완료가 아닌 Android `TotalTime` 진단값이므로 실제 화면 기준 NFR 판정을 대체하지 않는다.
+
+```bash
+ADB_BIN=/absolute/path/to/adb \
+  scripts/measure-android-cold-start.sh <physical-device-id>
+```
+
 실제 Android/iOS 릴리스 후보 기기에서는 오프라인 음성을 명시적으로 선택해 고정 한국어·영어 완료 callback과 stop 취소 계약을 검사한다. 이 테스트는 기본 실행과 CI에서는 skip되며, Simulator/Emulator 통과만으로 실제 기기나 가청 출력을 완료 처리하지 않는다.
 
 ```bash
@@ -74,6 +81,7 @@ bash scripts/check-android-release-signing.sh
 bash scripts/test-release-contract.sh
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
+ruby scripts/test-android-cold-start.rb
 ruby scripts/test-app-icon-assets.rb
 ruby scripts/test-store-graphics.rb
 ruby scripts/test-store-metadata.rb

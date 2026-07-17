@@ -262,7 +262,18 @@ flutter build appbundle --release
 flutter build ipa --release
 ```
 
-첫 명령은 1 MiB와 최대 허용 크기인 5 MiB의 측정값을 JSON Lines로 기록한다. 두 번째 명령은 CI 회귀 게이트다. 1 MiB 합성 문서의 총 컴파일 5초와 최대 이벤트 루프 지연 250ms는 사용자 체감 성능 보장이 아니라, 호출 isolate에서 약 0.6초 동안 동기 파싱하던 구현이 재유입되는 것을 잡는 넉넉한 회귀 한도다. 입력은 메모리에서 결정적으로 생성하며 출력에는 Markdown 본문, 파일명이나 경로를 포함하지 않는다. 실제 기기에서는 import부터 첫 발화까지의 시간도 별도로 기록한다.
+첫 benchmark 명령은 1 MiB와 최대 허용 크기인 5 MiB의 측정값을 JSON Lines로 기록한다. 두 번째 benchmark 명령은 CI 회귀 게이트다. 1 MiB 합성 문서의 총 컴파일 5초와 최대 이벤트 루프 지연 250ms는 사용자 체감 성능 보장이 아니라, 호출 isolate에서 약 0.6초 동안 동기 파싱하던 구현이 재유입되는 것을 잡는 넉넉한 회귀 한도다. 입력은 메모리에서 결정적으로 생성하며 출력에는 Markdown 본문, 파일명이나 경로를 포함하지 않는다. 실제 기기에서는 import부터 첫 발화까지의 시간도 별도로 기록한다.
+
+서명된 non-debuggable Android 릴리스 후보를 설치한 뒤 저장소 루트에서 process-cold Activity 표시 기준값을 수집할 수 있다.
+
+```bash
+ADB_BIN=/absolute/path/to/adb \
+  scripts/measure-android-cold-start.sh <physical-device-id>
+```
+
+도구는 launcher intent와 `am start -W -S`를 기본 5회 실행해 `TotalTime`의 median·최악값, 기기·OS·앱 버전과 2초 median 목표 비교를 출력한다. debug 설치본, 미부팅·미설치 기기, 잘못된 activity와 누락·비정상 timing은 실패시킨다. 2초 초과는 숨기지 않고 `median_target_met=false`로 기록하며 측정 명령 자체는 성공한다. Emulator에서 실행하면 `emulator_baseline_not_release_qa`로 표시한다.
+
+이 값의 끝점은 Android가 보고한 Activity 표시이며 비동기 저장소 로딩 뒤 문서 목록이 눈에 보이는 시점은 아니다. 따라서 NFR-001 완료 근거로 단독 사용하지 않는다. Android는 실제 기기 화면에서 문서 목록 준비까지 별도로 관찰하고, iOS도 실제 기기에서 같은 5회 median·최악값을 기록한다.
 
 iOS build는 macOS와 signing 구성이 필요하다. 로컬에서 signing 없이 가능한 검증과 스토어용 archive 검증을 구분한다.
 
