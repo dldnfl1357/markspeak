@@ -21,6 +21,7 @@ Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS �
 - Flutter 3.44.6 / Dart 3.12.2로 `app/` 프로젝트를 초기화했다.
 - Milestone 0의 온디바이스 TTS spike, Milestone 1의 AST 기반 발화 컴파일러, Milestone 2의 `PlaybackSession`, Milestone 3의 문서 가져오기·SQLite 저장소, Milestone 4의 문서 라이브러리·리더 UI가 들어 있다.
 - 재생 상태 머신은 중복 play 직렬화, pause/resume, 이전/다음 이동, 문서 전환 generation 보호, 1회 오류 재시도, 세그먼트 완료 진행 저장, locale 기본 음성 폴백을 처리한다.
+- TTS adapter는 플랫폼이 거부한 locale·voice·속성 설정을 명시적 실패로 처리하고, Android의 문자열 `network_required` 값을 정규화하며 `notInstalled` 음성을 설치 목록에서 제외한다. 실제 plugin callback을 검사하는 opt-in 한국어·영어 스모크 테스트도 제공한다.
 - 문서 저장소는 최대 5 MiB, 엄격한 UTF-8과 NUL 검증, SHA-256 중복 판정, 원자적 내부 복사, 최근 정렬, 진행 복원, 외부 원본과 분리된 삭제 및 중단된 삭제 복구를 처리한다.
 - Markdown compiler는 UTF-8 기준 1 MiB 이상 문서를 별도 Dart isolate에서 처리한다. CI는 합성 1 MiB 문서의 총 컴파일과 UI 이벤트 루프 지연 예산을 검사한다.
 - 앱 화면은 파일 가져오기·empty/loading/error 상태, 최근 문서와 진행 위치, Markdown 미리보기, 재생 바, 음성·속도·코드 설정, 시스템 다크 모드와 큰 글자 접근성을 제공한다.
@@ -54,6 +55,15 @@ flutter build appbundle --debug
 ```bash
 flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
 flutter test integration_test/store_screenshot_test.dart -d <simulator-udid>
+```
+
+실제 Android/iOS 릴리스 후보 기기에서는 오프라인 음성을 명시적으로 선택해 고정 한국어·영어 완료 callback과 stop 취소 계약을 검사한다. 이 테스트는 기본 실행과 CI에서는 skip되며, Simulator/Emulator 통과만으로 실제 기기나 가청 출력을 완료 처리하지 않는다.
+
+```bash
+flutter test \
+  --dart-define=MARKSPEAK_PLATFORM_TTS_SMOKE=true \
+  integration_test/platform_tts_smoke_test.dart \
+  -d <physical-device-id>
 ```
 
 서명 재료가 없는 상태에서 release 빌드가 안전하게 차단되는지는 저장소 루트에서 확인한다.

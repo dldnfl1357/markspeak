@@ -13,6 +13,8 @@
 
 ## Milestone 0. 저장소와 위험 제거
 
+현재 상태: `SpeechEngine`, fake와 `flutter_tts` adapter를 구현했고, opt-in platform 스모크가 오프라인 한국어·영어 voice metadata, 완료 callback, stop 취소 불변식을 검사한다. iOS Simulator callback 경로는 통과했지만 가청 출력이나 실제 기기를 증명하지 않는다. Android 15 Google APIs AVD는 영어 완료와 stop은 수행하지만 설치됐다고 광고한 한국어 voice 합성에서 Google TTS `ERROR_SERVICE(-4)`를 반환한다. 따라서 양 플랫폼 실제 기기 완료 조건은 계속 열어 둔다.
+
 작업:
 
 - 실제 package/bundle ID 결정

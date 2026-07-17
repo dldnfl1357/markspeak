@@ -121,6 +121,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 | widget | 문서 목록, reader, player control, 오류/빈 상태, 접근성 | 모든 PR |
 | integration | 외부 파일 가져오기 → 내부 복사/SQLite → 화면 표시 → fake engine 재생/완료 저장 → 내부 복사 삭제 | 모든 PR의 iOS Simulator |
 | screenshot integration | 합성 fixture로 빈 목록 → 문서 목록 → reader → 설정 → 개인정보 화면 재현과 PNG capture | 모든 PR의 iOS Simulator, RC 자산 생성 시 host driver |
+| platform TTS smoke | 설치된 오프라인 음성, 한국어·영어 완료, stop 취소와 callback 불변식 | 각 RC의 Android/iOS 실제 기기에서 opt-in 실행 |
 | 실제 기기 | OS TTS, 파일 선택기, lifecycle, interruption, 장시간 재생 | 릴리스 후보 |
 
 ### 5.1 Markdown compiler 필수 fixture
@@ -178,6 +179,17 @@ final class FakeSpeechEngine implements SpeechEngine {
   }
 }
 ```
+
+실제 plugin adapter의 짧은 회귀 검사는 릴리스 후보의 Android/iOS 실제 기기에서 명시적으로 활성화한다.
+
+```bash
+flutter test \
+  --dart-define=MARKSPEAK_PLATFORM_TTS_SMOKE=true \
+  integration_test/platform_tts_smoke_test.dart \
+  -d <physical-device-id>
+```
+
+이 테스트는 플랫폼 voice ID, 이름과 locale의 유효성·고유성을 확인하고, `network_required`가 아닌 한국어/영어 음성을 명시 선택한다. stop은 started 뒤 단 하나의 cancelled terminal만 허용하며, 고정 문장 완료는 terminal 중복과 progress 범위 오류를 거부하고 제품 정책과 같이 한 번만 재시도한다. 기본 실행에서는 skip해 일반 CI의 Simulator/Emulator callback을 실제 기기 증거로 오인하지 않게 한다. callback 통과는 가청 출력, 비행기 모드 또는 장시간 안정성을 증명하지 않으므로 아래 수동 표를 대체하지 않는다.
 
 다만 fake가 통과해도 실제 OS 동작은 증명되지 않는다. 다음 항목은 Android/iOS 각각 실제 기기에서 확인한다.
 

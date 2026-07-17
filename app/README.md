@@ -4,6 +4,8 @@ Markdown를 AST로 해석해 발화 세그먼트로 만들고, Android/iOS 내�
 
 `PlaybackSession`만 재생 queue와 상태 전이를 소유한다. 엔진 명령과 callback은 하나의 직렬 실행 queue를 통과하며, app-owned utterance ID가 유지되는 callback은 generation으로 이전 세션과 분리한다. 다만 `flutter_tts` callback 자체에는 native utterance ID가 없어 stop 뒤 플랫폼의 늦은 callback이 새 발화에 귀속될 가능성은 실제 기기 검증 전까지 남아 있다. `LocalDocumentRepository`가 `PlaybackProgressStore`를 구현하므로 세그먼트 완료 위치는 SQLite에 즉시 저장할 수 있다.
 
+`FlutterTtsSpeechEngine`은 plugin의 `0`/`false` 설정 결과를 성공으로 간주하지 않는다. 지원하지 않는 locale이나 사라진 voice는 `voice_unavailable`, 거부된 속도·음높이·볼륨은 `configuration_failed`로 정규화한다. Android가 `network_required`를 문자열 `"0"`/`"1"`로 반환하는 형식을 처리하고 `notInstalled` feature가 있는 voice는 `getInstalledVoices()` 결과에서 제외한다.
+
 문서는 최대 5 MiB까지 허용하고 `.md`와 `.markdown`만 가져온다. byte stream을 엄격한 UTF-8로 해석하고 NUL을 차단한 뒤 SHA-256으로 중복을 판정한다. 앱 내부 파일을 먼저 atomic rename으로 확정하고 metadata transaction이 실패하면 파일을 롤백한다. 삭제가 중단되어 `.trash` 파일이 남으면 다음 저장소 시작 때 SQLite 상태를 기준으로 원복하거나 삭제를 마무리한다. 같은 hash는 기존 문서를 열고, 같은 이름이라도 내용이 다르면 별도 UUID로 보관한다.
 
 Markdown compiler는 UTF-8 크기가 1 MiB 이상이면 AST 파싱, hash, 세그먼트 생성을 별도 Dart isolate에서 실행한다. 작은 문서는 isolate 시작 비용 없이 호출 isolate에서 처리하며 두 경로는 같은 순수 컴파일 함수와 결정적 결과를 공유한다. `dart run tool/benchmark_large_document.dart --sizes-mib=1,5`는 원문이나 파일 정보를 출력하지 않고 크기, 세그먼트 수, 총 컴파일 시간과 최대 이벤트 루프 지연만 기록한다.
@@ -26,7 +28,7 @@ reader 본문은 문단마다 읽기 전용 입력 semantics를 만드는 개별
 - `flutter_markdown_plus`: BSD-3-Clause Markdown renderer다. 링크 callback을 등록하지 않고 image builder를 대체해 reader가 네트워크를 자동 사용하지 않게 한다.
 - `shared_preferences`: Flutter 팀의 BSD-3-Clause scalar 설정 저장소다. 음성·속도·코드 정책처럼 재생에 중요하지만 문서 원문이 아닌 값만 보관한다.
 - `sqflite_common_ffi`: BSD-2-Clause 개발 의존성으로, 실제 SQLite migration을 Flutter unit test에서 실행한다. 앱 binary에는 포함하지 않는다.
-- `integration_test`: Flutter SDK에 포함된 BSD 라이선스 개발 의존성이다. iOS Simulator의 실제 앱 프로세스에서 파일 복사·SQLite와 전체 reader 흐름을 검증하고, 합성 fixture 기반 store screenshot 상태를 재현한다. 출시 binary 기능이나 네트워크 권한은 추가하지 않는다.
+- `integration_test`: Flutter SDK에 포함된 BSD 라이선스 개발 의존성이다. iOS Simulator의 실제 앱 프로세스에서 파일 복사·SQLite와 전체 reader 흐름을 검증하고, 합성 fixture 기반 store screenshot 상태를 재현한다. opt-in 실제 기기 테스트는 실제 TTS adapter의 오프라인 음성 조회, 한국어·영어 완료와 stop callback을 검사한다. 출시 binary 기능이나 네트워크 권한은 추가하지 않는다.
 
 이 의존성들은 앱에 인증, 광고, 분석, 네트워크 전송 기능을 추가하지 않는다.
 
@@ -35,6 +37,15 @@ reader 본문은 문단마다 읽기 전용 입력 semantics를 만드는 개별
 iOS Release/Profile은 store build에서만 `APPLE_TEAM_ID`, Apple Distribution 인증서와 `match AppStore com.woori.markspeak` profile을 요구한다. Simulator Debug build에는 이 설정을 강제하지 않는다. 실제 Apple signing material과 TestFlight upload는 계정 소유자가 readonly match 저장소와 App Store Connect secret을 연결한 뒤 검증한다.
 
 ## 실제 기기에서 남은 TTS 검증
+
+릴리스 후보 실제 기기에서만 다음 opt-in 스모크를 완료 근거로 사용한다. 테스트는 플랫폼이 광고한 비네트워크 음성을 locale별로 명시 선택하고, fixed utterance의 started/completed 순서, progress 범위, 실패 시 1회만 재시도하는 정책과 stop의 단일 cancelled terminal을 검사한다. callback 성공은 소리가 실제로 들렸다는 증거가 아니므로 가청 확인도 함께 수행한다.
+
+```bash
+flutter test \
+  --dart-define=MARKSPEAK_PLATFORM_TTS_SMOKE=true \
+  integration_test/platform_tts_smoke_test.dart \
+  -d <physical-device-id>
+```
 
 - [ ] Android에서 한국어/영어 고정 문장 재생과 정지
 - [ ] iOS에서 한국어/영어 고정 문장 재생과 정지

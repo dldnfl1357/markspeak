@@ -26,10 +26,22 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
   Future<void> configure(VoiceConfiguration configuration) async {
     _ensureActive();
     try {
-      await _plugin.setLanguage(configuration.locale);
-      await _plugin.setSpeechRate(configuration.speechRate);
-      await _plugin.setPitch(configuration.pitch);
-      await _plugin.setVolume(configuration.volume);
+      _requirePluginSuccess(
+        await _plugin.setLanguage(configuration.locale),
+        code: 'voice_unavailable',
+      );
+      _requirePluginSuccess(
+        await _plugin.setSpeechRate(configuration.speechRate),
+        code: 'configuration_failed',
+      );
+      _requirePluginSuccess(
+        await _plugin.setPitch(configuration.pitch),
+        code: 'configuration_failed',
+      );
+      _requirePluginSuccess(
+        await _plugin.setVolume(configuration.volume),
+        code: 'configuration_failed',
+      );
 
       final voiceId = configuration.voiceId;
       if (voiceId != null) {
@@ -40,7 +52,10 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
         if (voice == null) {
           throw const SpeechEngineException('voice_unavailable');
         }
-        await _plugin.setVoice(voice.configuration);
+        _requirePluginSuccess(
+          await _plugin.setVoice(voice.configuration),
+          code: 'voice_unavailable',
+        );
       }
     } on SpeechEngineException {
       rethrow;
@@ -92,6 +107,9 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
       _pluginVoices.clear();
       for (final rawVoice in rawVoices) {
         if (rawVoice is! Map) {
+          continue;
+        }
+        if (_hasPluginFeature(rawVoice['features'], 'notInstalled')) {
           continue;
         }
         final name = rawVoice['name']?.toString().trim() ?? '';
@@ -234,7 +252,22 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
   }
 
   static bool _readBoolean(Object? value) {
-    return value == true || value?.toString().toLowerCase() == 'true';
+    final normalized = value?.toString().trim().toLowerCase();
+    return value == true || normalized == 'true' || normalized == '1';
+  }
+
+  static bool _hasPluginFeature(Object? value, String feature) {
+    return value
+            ?.toString()
+            .split('\t')
+            .any((entry) => entry.trim() == feature) ??
+        false;
+  }
+
+  static void _requirePluginSuccess(Object? result, {required String code}) {
+    if (result == 0 || result == false) {
+      throw SpeechEngineException(code);
+    }
   }
 }
 
