@@ -174,11 +174,32 @@
 - 실제 저사양 기기에서 결과 복사 지연이나 메모리 압박이 확인되면 streaming segment protocol 또는 장기 실행 worker isolate를 검토한다.
 - 측정값은 개발 머신 기준점이므로 Flutter/Dart/parser 변경 뒤 같은 도구와 실제 기기 import-to-first-speech 측정을 함께 갱신한다.
 
+## ADR-009. TTS 플랫폼 오류는 app-owned code로 축소
+
+상태: 채택
+
+결정:
+
+- `flutter_tts` callback 문자열과 Android `TextToSpeech` 숫자를 UI·상태 머신에 그대로 전달하지 않는다.
+- Android의 음성 데이터 미설치, network/timeout, output, service, synthesis와 invalid request를 안정적인 app-owned code로 정규화한다.
+- 정확히 알려진 plugin 형식과 숫자만 세분화하고, 나머지는 `platform_speech_error`로 축소한다. 원시 callback 문자열은 사용자 메시지나 로그에 넣지 않는다.
+- 상태 머신의 세그먼트당 1회 재시도 정책은 유지하고, 최종 오류에는 다운로드된 음성 선택, 음성 데이터 설치, TTS·오디오 설정 확인처럼 사용자가 취할 수 있는 다음 행동을 제공한다.
+
+이유:
+
+- plugin 오류 문구는 구현 세부사항이고 버전이나 OS별로 달라질 수 있어 앱 계약으로 쓰기 어렵다.
+- Android 숫자 상수는 오류 원인과 복구 행동을 구분할 수 있지만 사용자에게 그대로 보여 줄 정보는 아니다.
+- 알 수 없는 문자열을 그대로 노출하면 불안정한 UX와 의도하지 않은 native exception 정보 노출이 생긴다.
+
+보류한 대안:
+
+- 오류 callback마다 자동 `stop()`을 추가하지 않는다. 현재 앱은 Android plugin의 별도 audio-focus 요청을 활성화하지 않으며, terminal 오류 뒤 `stop()`이 native service 회복을 보장한다는 실제 기기 근거도 없다. 실제 기기에서 회복 효과가 입증되면 adapter의 명시적인 reset 계약으로 추가한다.
+
 ## 주요 리스크 표
 
 | 리스크 | 가능성 | 영향 | 대응 |
 | --- | --- | --- | --- |
-| TTS callback 순서/지원 및 voice metadata 차이 | 높음 | 높음 | adapter 정규화, 설치·network flag 필터, opt-in platform smoke, 실제 기기 test |
+| TTS callback 순서/지원, 오류 문자열과 voice metadata 차이 | 높음 | 높음 | adapter의 app-owned event/code 정규화, 원문 축소, 설치·network flag 필터, opt-in platform smoke, 실제 기기 test |
 | 긴 문서에서 UI 정지 | 낮음 | 높음 | 5 MiB 제한, 1 MiB 이상 isolate, 1/5 MiB 성능 fixture와 CI 응답성 예산 |
 | Markdown 발화가 부자연스러움 | 높음 | 중간 | AST 규칙과 fixture, 사용자 설정 최소 제공 |
 | iOS signing 실패 | 높음 | 중간 | 로컬 1회 성공 후 CI, match readonly, 버전 고정 |

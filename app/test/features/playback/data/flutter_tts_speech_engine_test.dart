@@ -87,6 +87,66 @@ void main() {
     await engine.dispose();
   });
 
+  test('normalizes Android speech error numbers to app-owned codes', () async {
+    const cases = [
+      (
+        message: 'Error from TextToSpeech (speak) - -9',
+        expected: 'voice_data_missing',
+      ),
+      (
+        message: 'Error from TextToSpeech (speak) - -7',
+        expected: 'speech_network_unavailable',
+      ),
+      (
+        message: 'Error from TextToSpeech (speak) - -6',
+        expected: 'speech_network_unavailable',
+      ),
+      (
+        message: 'Error from TextToSpeech (speak) - -5',
+        expected: 'speech_output_failed',
+      ),
+      (
+        message: 'Error from TextToSpeech (speak) - -4',
+        expected: 'speech_service_unavailable',
+      ),
+      (
+        message: 'Error from TextToSpeech (speak) - -3',
+        expected: 'speech_synthesis_failed',
+      ),
+      (
+        message: 'Error from TextToSpeech (speak) - -8',
+        expected: 'speech_request_invalid',
+      ),
+      (
+        message: 'Error from TextToSpeech (speak) - -1',
+        expected: 'platform_speech_error',
+      ),
+      (
+        message: 'unrecognized platform failure',
+        expected: 'platform_speech_error',
+      ),
+    ];
+    final engine = FlutterTtsSpeechEngine();
+    final events = <SpeechEngineEvent>[];
+    final subscription = engine.events.listen(events.add);
+
+    for (var index = 0; index < cases.length; index++) {
+      final testCase = cases[index];
+      await engine.speak(
+        SpeechUtterance(id: 'error-$index', text: 'fixed test utterance'),
+      );
+      await _sendPluginCallback(MethodCall('speak.onError', testCase.message));
+      final failure = events.last as SpeechFailedEvent;
+      expect(failure.utteranceId, 'error-$index');
+      expect(failure.code, testCase.expected);
+      expect(failure.code, isNot(contains('TextToSpeech')));
+    }
+    expect(events, hasLength(cases.length));
+
+    await subscription.cancel();
+    await engine.dispose();
+  });
+
   test(
     'maps installed voices and emits one cancellation when stopped',
     () async {

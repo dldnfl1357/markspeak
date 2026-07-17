@@ -27,7 +27,16 @@ String speechFailureMessage(String? code) {
   return switch (code) {
     'voice_unavailable' ||
     'voices_unavailable' => '선택한 음성을 사용할 수 없어요. 기기 음성 설정을 확인해 주세요.',
+    'voice_data_missing' =>
+      '선택한 언어의 음성 데이터가 없어요. 기기 TTS 설정에서 오프라인 음성을 다운로드해 주세요.',
     'configuration_failed' => '음성 설정을 적용하지 못했어요. 다른 음성을 선택해 주세요.',
+    'speech_network_unavailable' =>
+      '이 음성은 오프라인에서 재생되지 않았어요. 다운로드된 음성을 선택해 주세요.',
+    'speech_output_failed' => '음성을 출력하지 못했어요. 기기 오디오 상태를 확인해 주세요.',
+    'speech_service_unavailable' =>
+      '기기 음성 서비스가 발화를 처리하지 못했어요. TTS 설정을 확인한 뒤 다시 시도해 주세요.',
+    'speech_synthesis_failed' => '현재 구간을 음성으로 만들지 못했어요. 다른 음성으로 다시 시도해 주세요.',
+    'speech_request_invalid' => '현재 구간을 음성 서비스에 요청하지 못했어요. 다시 시도해 주세요.',
     'progress_save_failed' => '재생 위치를 저장하지 못해 멈췄어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.',
     'settings_save_failed' => '설정은 적용했지만 다음 실행을 위해 저장하지 못했어요.',
     'document_compile_failed' => '읽을 문장을 다시 만드는 데 실패했어요.',
