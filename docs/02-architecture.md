@@ -237,7 +237,7 @@ sequenceDiagram
 
 DB 저장이 실패하면 새로 만든 앱 내부 파일을 정리한다. 반대로 파일 복사가 끝나기 전에 DB row를 만들지 않는다.
 
-같은 SHA-256 metadata가 이미 있으면 기존 문서를 재사용하되, 성공을 반환하기 전에 기록된 앱 내부 복사본의 존재를 확인한다. 내부 복사본이 유실됐으면 이번에 선택하고 크기·확장자·UTF-8 검증을 마친 입력 bytes를 기존 `localPath`에 atomic 복원한 뒤에만 최근 열람 시각을 갱신한다. 복원이 실패하면 metadata와 기존 최근 열람 시각을 유지하고 storage failure를 반환하며, 외부 원본은 수정하지 않는다.
+같은 SHA-256 metadata가 이미 있으면 기존 문서를 재사용하되, 성공을 반환하기 전에 기록된 앱 내부 복사본을 문서 열기와 같은 크기·NUL·SHA-256·UTF-8 규칙으로 검증한다. 내부 복사본이 유실됐으면 이번에 선택하고 크기·확장자·UTF-8 검증을 마친 입력 bytes를 기존 `localPath`에 atomic 생성한다. 파일은 존재하지만 손상됐으면 같은 디렉터리의 완전한 임시 파일을 atomic rename으로 교체한다. 생성 또는 교체를 마친 뒤에만 최근 열람 시각을 갱신한다. 교체 실패 시 기존 손상 파일과 metadata·progress·최근 열람 시각을 유지하고 storage failure를 반환하며, 외부 원본은 수정하지 않는다.
 
 프로세스가 atomic rename 전 종료되면 `documents/<id>.md.part`, rename 뒤 metadata insert 전 종료되면 metadata 없는 `documents/<id>.md`가 남을 수 있다. repository 시작 시 앱이 생성할 수 있는 safe ID 패턴의 일반 파일만 열거하고 metadata `localPath` snapshot과 대조한다. metadata가 있는 완성본은 유지하고 임시 파일과 metadata 없는 완성본은 staging 삭제한다. 예상 밖 파일·디렉터리·symbolic link는 이 복구가 수정하지 않으며, 정리 중 다시 중단되면 기존 `.trash` 삭제 복구가 다음 시작에 이어서 처리한다.
 
@@ -245,7 +245,7 @@ production repository 생성은 중단 삭제와 중단 import 복구를 모두 
 
 Riverpod repository provider는 factory를 기다리기 전에 dispose callback을 등록한다. factory 완료 전 provider가 폐기되면 나중에 생성된 repository를 반환하지 않고 즉시 닫는다. 생성 결과 할당과 dispose가 교차해도 하나의 cleanup future를 공유해 중복 close를 막고, teardown close 실패는 한 번 재시도한 뒤 관찰자 없는 비동기 오류로 누출하지 않는다. factory provider를 별도로 둬 이 경합을 실제 filesystem/plugin 없이 결정적으로 검증한다.
 
-파일 adapter는 OS가 제공한 앱 지원 디렉터리를 신뢰 경계로 삼는다. 읽기·존재 확인·atomic 임시 파일·삭제 staging/commit/rollback과 복구 목록을 수행하기 전에 상대 경로의 lexical containment를 확인하고, 루트 아래 이미 존재하는 모든 경로 구성요소를 `followLinks: false`로 검사한다. 하위 디렉터리나 파일이 symbolic link면 `unsafe_local_path`로 실패시켜 손상된 앱 저장소가 외부 원본이나 다른 경로를 따라가 읽거나 변경하지 못하게 한다.
+파일 adapter는 OS가 제공한 앱 지원 디렉터리를 신뢰 경계로 삼는다. 읽기·존재 확인·atomic 생성/교체 임시 파일·삭제 staging/commit/rollback과 복구 목록을 수행하기 전에 상대 경로의 lexical containment를 확인하고, 루트 아래 이미 존재하는 모든 경로 구성요소를 `followLinks: false`로 검사한다. 하위 디렉터리나 파일이 symbolic link면 `unsafe_local_path`로 실패시켜 손상된 앱 저장소가 외부 원본이나 다른 경로를 따라가 읽거나 변경하지 못하게 한다. 생성은 기존 destination을 거부하고, 교체는 기존 일반 파일이 있을 때만 같은 디렉터리의 flush 완료 임시 파일을 rename한다.
 
 문서 삭제는 내부 파일을 `.trash`에 먼저 staging하고 SQLite의 document row와 cascade progress를 삭제한다. metadata 삭제 성공이 사용자에게 보이는 논리적 commit point다. 그 전의 metadata 실패는 staged 파일을 원위치로 rollback하고 오류를 반환한다. commit point 뒤 staged 파일의 물리 정리가 실패해도 이미 삭제된 문서를 실패로 되돌리지 않으며, staged 경로 자체를 durable cleanup record로 남겨 다음 repository 시작의 중단 삭제 복구가 정리한다.
 

@@ -73,7 +73,7 @@
 - authoritative document metadata가 storage layout 계약을 위반하면 자동 삭제·격리하지 않고 명시적으로 실패해 내부 복사본을 보존한다.
 - document/progress write model도 같은 storage layout 계약을 SQLite mutation 전에 검증한다.
 - 앱 지원 디렉터리 아래의 읽기·쓰기·삭제·복구 경로에서 symbolic link 구성요소를 거부한다.
-- 같은 hash 문서를 다시 가져올 때 내부 복사본이 유실됐으면 검증된 새 입력으로 기존 앱 소유 경로를 atomic 복원한 뒤에만 중복 성공과 최근 열람 갱신을 완료한다.
+- 같은 hash 문서를 다시 가져올 때 내부 복사본을 열기와 같은 무결성 규칙으로 검증한다. 유실됐으면 검증된 새 입력을 atomic 생성하고, 존재하지만 손상됐으면 같은 디렉터리의 완전한 임시 파일로 atomic 교체한 뒤에만 중복 성공과 최근 열람 갱신을 완료한다. 교체 실패 시 기존 손상 파일과 metadata·progress·최근 열람 시각을 보존한다.
 - production repository는 중단 삭제/import 복구 완료 뒤에만 반환하고, startup recovery와 close가 함께 실패하면 close를 한 번 재시도하되 최초 recovery 오류를 보존한다.
 - repository provider는 factory 대기 전에 dispose를 관찰하고, 생성과 폐기가 교차하면 하나의 cleanup future로 늦게 생성된 instance를 닫으며 close 실패를 한 번 재시도한다.
 - 문서를 열기 전에 내부 복사본의 실제 길이를 조회해 누락·metadata 크기 불일치·5 MiB 상한 초과를 전체 byte read 전에 거부한다. 사전 검사를 통과한 복사본만 NUL·SHA-256·UTF-8을 authoritative metadata와 대조하고, 손상 시 metadata·progress·파일·최근 열람 시각을 유지한 채 명시적으로 실패한다.
@@ -86,7 +86,7 @@
 - atomic file copy와 metadata insert 사이의 프로세스 종료에도 앱 내부 orphan이 영구 누적되지 않게 한다.
 - 손상 metadata를 정상 문서처럼 사용하거나 정상 내부 파일을 orphan으로 오판해 지우는 일을 막는다.
 - 손상되거나 비정상적으로 조작된 앱 내부 경로가 외부 파일을 가리켜도 원본을 읽거나 변경하지 않는다.
-- metadata만 남고 내부 복사본이 유실된 문서를 사용자가 다시 가져왔을 때 깨진 기존 항목을 반복해서 열지 않고, 이미 검증한 입력을 복구 재료로 사용한다.
+- metadata만 남고 내부 복사본이 유실되거나 손상된 문서를 사용자가 다시 가져왔을 때 깨진 기존 항목을 성공으로 재사용하지 않고, 이미 검증한 입력을 복구 재료로 사용한다.
 - cleanup 오류가 실제 startup recovery 원인을 가리거나 부분 초기화된 repository가 UI에 노출되는 일을 막는다.
 - 앱 종료 중 provider 생성이 끝나는 경합에서 database handle과 unhandled async close 오류가 남는 일을 막는다.
 - 가져오기 뒤 앱 내부 파일이 유실·손상돼도 다른 본문을 정상 문서로 표시하거나 TTS로 읽고 metadata를 정상 접근처럼 갱신하지 않게 한다.
@@ -98,6 +98,7 @@
 - 저장 공간을 중복 사용한다.
 - 원본 변경이 자동 반영되지 않는다.
 - 문서를 열 때 file length 조회와 본문 hash 계산 비용이 추가된다.
+- 같은 hash를 다시 가져올 때도 기존 내부 복사본의 hash와 UTF-8을 검증하는 I/O 비용이 추가된다.
 
 후속 기능은 “다시 가져오기/새 버전으로 교체”로 제공하고, MVP에서 외부 파일 watch를 구현하지 않는다.
 

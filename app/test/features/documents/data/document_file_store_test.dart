@@ -121,7 +121,7 @@ void main() {
     expect(await File(p.join(outside.path, 'id.md')).exists(), isFalse);
   });
 
-  test('rejects reads through a symbolic-link file', () async {
+  test('rejects reads and replacement through a symbolic-link file', () async {
     final outside = await File(
       p.join(root.parent.path, '${p.basename(root.path)}-outside.md'),
     ).writeAsBytes(const [9]);
@@ -138,6 +138,11 @@ void main() {
       store.lengthIfExists('documents/id.md'),
       _throwsUnsafeLocalPath(),
     );
+    await expectLater(
+      store.replaceAtomically('documents/id.md', const [1, 2, 3]),
+      _throwsUnsafeLocalPath(),
+    );
+    expect(await outside.readAsBytes(), [9]);
   });
 
   test('rejects deletion through a symbolic-link file', () async {
@@ -193,6 +198,46 @@ void main() {
 
     expect(await destination.readAsBytes(), [9]);
     expect(await File('${destination.path}.part').exists(), isFalse);
+  });
+
+  test('atomic replacement swaps an existing file', () async {
+    await store.writeAtomically('documents/id.md', const [1, 2, 3]);
+
+    await store.replaceAtomically('documents/id.md', const [4, 5]);
+
+    expect(await store.read('documents/id.md'), [4, 5]);
+    expect(
+      await File(p.join(root.path, 'documents', 'id.md.part')).exists(),
+      isFalse,
+    );
+  });
+
+  test('a replacement move failure preserves the existing file', () async {
+    await store.writeAtomically('documents/id.md', const [1, 2, 3]);
+    final failingStore = IoDocumentFileStore(
+      rootDirectory: root,
+      moveFile: (source, destination) async {
+        expect(await source.readAsBytes(), [4, 5]);
+        throw FileSystemException('simulated replace failure', destination);
+      },
+    );
+
+    await expectLater(
+      failingStore.replaceAtomically('documents/id.md', const [4, 5]),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'file_replace_failed',
+        ),
+      ),
+    );
+
+    expect(await store.read('documents/id.md'), [1, 2, 3]);
+    expect(
+      await File(p.join(root.path, 'documents', 'id.md.part')).exists(),
+      isFalse,
+    );
   });
 
   test('a move failure removes the fully written temporary file', () async {
