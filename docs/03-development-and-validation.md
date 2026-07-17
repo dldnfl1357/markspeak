@@ -166,6 +166,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 - 복사 중 오류 시 임시 파일 정리
 - DB transaction 실패 시 고아 파일 정리
 - 삭제는 앱 내부 복사본만 대상으로 함
+- 앱 저장소 하위 디렉터리·파일·삭제 staging 경로의 symbolic link를 거부하고 외부 대상이 읽히거나 변경되지 않음
 - invalid UTF-8, NUL byte, 크기 제한
 
 ### 5.5 문서 목록 controller 필수 테스트

@@ -68,15 +68,86 @@ void main() {
     ]) {
       await expectLater(
         store.writeAtomically(unsafePath, const [1]),
-        throwsA(
-          isA<DocumentStorageFailure>().having(
-            (failure) => failure.code,
-            'code',
-            'unsafe_local_path',
-          ),
-        ),
+        _throwsUnsafeLocalPath(),
       );
     }
+  });
+
+  test('rejects writes through a symbolic-link directory', () async {
+    final outside = await Directory.systemTemp.createTemp(
+      'markspeak-files-outside-',
+    );
+    addTearDown(() async {
+      if (await outside.exists()) {
+        await outside.delete(recursive: true);
+      }
+    });
+    await Link(
+      p.join(root.path, 'documents'),
+    ).create(outside.path, recursive: true);
+
+    await expectLater(
+      store.writeAtomically('documents/id.md', const [1, 2, 3]),
+      _throwsUnsafeLocalPath(),
+    );
+
+    expect(await File(p.join(outside.path, 'id.md')).exists(), isFalse);
+  });
+
+  test('rejects reads through a symbolic-link file', () async {
+    final outside = await File(
+      p.join(root.parent.path, '${p.basename(root.path)}-outside.md'),
+    ).writeAsBytes(const [9]);
+    addTearDown(() async {
+      if (await outside.exists()) {
+        await outside.delete();
+      }
+    });
+    final link = Link(p.join(root.path, 'documents', 'id.md'));
+    await link.create(outside.path, recursive: true);
+
+    await expectLater(store.read('documents/id.md'), _throwsUnsafeLocalPath());
+  });
+
+  test('rejects deletion through a symbolic-link file', () async {
+    final outside = await File(
+      p.join(root.parent.path, '${p.basename(root.path)}-outside.md'),
+    ).writeAsBytes(const [9]);
+    addTearDown(() async {
+      if (await outside.exists()) {
+        await outside.delete();
+      }
+    });
+    final link = Link(p.join(root.path, 'documents', 'id.md'));
+    await link.create(outside.path, recursive: true);
+
+    await expectLater(
+      store.stageDelete('documents/id.md'),
+      _throwsUnsafeLocalPath(),
+    );
+
+    expect(await outside.readAsBytes(), [9]);
+  });
+
+  test('rejects staging into a symbolic-link trash directory', () async {
+    await store.writeAtomically('documents/id.md', const [1, 2, 3]);
+    final outside = await Directory.systemTemp.createTemp(
+      'markspeak-trash-outside-',
+    );
+    addTearDown(() async {
+      if (await outside.exists()) {
+        await outside.delete(recursive: true);
+      }
+    });
+    await Link(p.join(root.path, '.trash')).create(outside.path);
+
+    await expectLater(
+      store.stageDelete('documents/id.md'),
+      _throwsUnsafeLocalPath(),
+    );
+
+    expect(await store.read('documents/id.md'), [1, 2, 3]);
+    expect(await File(p.join(outside.path, 'id.md.deleted')).exists(), isFalse);
   });
 
   test('a destination collision leaves no temporary file', () async {
@@ -117,4 +188,14 @@ void main() {
     expect(await destination.exists(), isFalse);
     expect(await File('${destination.path}.part').exists(), isFalse);
   });
+}
+
+Matcher _throwsUnsafeLocalPath() {
+  return throwsA(
+    isA<DocumentStorageFailure>().having(
+      (failure) => failure.code,
+      'code',
+      'unsafe_local_path',
+    ),
+  );
 }
