@@ -97,7 +97,12 @@ final class LocalDocumentRepository implements DocumentRepository {
       }
       _throwStable(error, stackTrace, fallbackCode: 'metadata_delete_failed');
     }
-    await _fileStore.commitDelete(deletion);
+    try {
+      await _fileStore.commitDelete(deletion);
+    } on DocumentStorageFailure {
+      // Metadata removal is the logical commit point. The staged app-owned file
+      // remains a durable cleanup record for startup recovery.
+    }
   });
 
   @override

@@ -19,6 +19,7 @@ void main() {
 
   late Directory root;
   late DocumentDatabase database;
+  late _ControllableDocumentFileStore fileStore;
   late LocalDocumentRepository repository;
   late List<String> ids;
   late DateTime now;
@@ -31,9 +32,12 @@ void main() {
     );
     ids = ['document-a', 'document-b', 'document-c'];
     now = DateTime.utc(2026, 7, 16, 10);
+    fileStore = _ControllableDocumentFileStore(
+      IoDocumentFileStore(rootDirectory: root),
+    );
     repository = LocalDocumentRepository(
       metadataStore: database,
-      fileStore: IoDocumentFileStore(rootDirectory: root),
+      fileStore: fileStore,
       idGenerator: () => ids.removeAt(0),
       clock: () => now,
     );
@@ -416,6 +420,65 @@ void main() {
 
     expect(await fileStore.exists(document.localPath), isTrue);
   });
+
+  test('file cleanup failure keeps the logical deletion recoverable', () async {
+    final imported = await repository.importSource(
+      _MemoryDocumentSource.text('deferred-cleanup.md', '나중에 정리'),
+    );
+    fileStore.failCommitDelete = true;
+
+    await repository.deleteDocument(imported.document.id);
+
+    expect(await repository.listDocuments(), isEmpty);
+    expect(await fileStore.exists(imported.document.localPath), isFalse);
+    expect(await fileStore.listStagedDeletions(), hasLength(1));
+
+    fileStore.failCommitDelete = false;
+    await repository.recoverInterruptedDeletions();
+
+    expect(await fileStore.listStagedDeletions(), isEmpty);
+  });
+}
+
+final class _ControllableDocumentFileStore implements DocumentFileStore {
+  _ControllableDocumentFileStore(this._delegate);
+
+  final DocumentFileStore _delegate;
+  bool failCommitDelete = false;
+
+  @override
+  Future<void> commitDelete(StagedDocumentDeletion deletion) {
+    if (failCommitDelete) {
+      throw const DocumentStorageFailure('file_delete_commit_failed');
+    }
+    return _delegate.commitDelete(deletion);
+  }
+
+  @override
+  Future<bool> exists(String relativePath) => _delegate.exists(relativePath);
+
+  @override
+  Future<List<StagedDocumentDeletion>> listStagedDeletions() {
+    return _delegate.listStagedDeletions();
+  }
+
+  @override
+  Future<List<int>> read(String relativePath) => _delegate.read(relativePath);
+
+  @override
+  Future<void> rollbackDelete(StagedDocumentDeletion deletion) {
+    return _delegate.rollbackDelete(deletion);
+  }
+
+  @override
+  Future<StagedDocumentDeletion> stageDelete(String relativePath) {
+    return _delegate.stageDelete(relativePath);
+  }
+
+  @override
+  Future<void> writeAtomically(String relativePath, List<int> bytes) {
+    return _delegate.writeAtomically(relativePath, bytes);
+  }
 }
 
 final class _MemoryDocumentSource implements DocumentImportSource {
