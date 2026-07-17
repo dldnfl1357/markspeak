@@ -11,6 +11,7 @@
 - `scripts/check-android-release-privacy.sh`: release merged manifest의 package, permission, network security config, cleartext traffic allowlist 검사
 - `scripts/check-android-artifact-size.sh`: Android release AAB 기준선과 허용 증가량의 단일 진입점
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 검사
+- `scripts/generate-app-icons.swift`, `scripts/test-app-icon-assets.rb`: 플랫폼 앱 아이콘 결정적 생성과 크기/alpha/catalog 계약 검사
 - `docs/index.html`: GitHub Pages용 제품/정책 진입점
 - `docs/privacy-policy.html`: 한국어·영어 공개 개인정보처리방침
 - `docs/support.html`: 한국어·영어 공개 지원 및 개인정보 문의 경로
@@ -107,13 +108,17 @@ App Store Connect의 현재 초안은 “No, we do not collect data from this ap
 | 4 | 음성/코드 설정 | 기기 음성, 속도, 코드 정책 | 대기 |
 | 5 | 개인정보 및 지원 | local-only 경계와 삭제 의미 | 대기 |
 
-Android/iOS 아이콘은 기본 Flutter 자산이 아닌 최종 MarkSpeak 자산으로 교체하고, adaptive icon과 App Store icon의 투명도·safe area를 실제 launcher/store preview에서 확인한다.
+앱 아이콘은 기본 Flutter 자산을 문서와 음성 파동을 결합한 MarkSpeak 자산으로 교체했다. 불투명 RGB 1024px store/iOS 원본, iOS 전체 크기, Android legacy·round raster, API 26 adaptive foreground/background와 API 33 monochrome layer를 제공한다. 모든 raster는 `scripts/generate-app-icons.swift` 한 소스에서 생성하고 `scripts/test-app-icon-assets.rb`가 크기, alpha, catalog와 manifest 연결을 검사한다.
+
+Android 공식 지침에 맞춰 adaptive layer는 108dp이고 주요 도형은 중앙 66dp 안전 영역 안에 둔다. Apple용 원본은 1024x1024 정사각형 RGB이며 시스템 mask를 미리 그리지 않는다. 기준은 [Android adaptive icon](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive)과 [Apple app icon](https://developer.apple.com/design/human-interface-guidelines/app-icons/) 공식 문서다.
 
 ## 7. Artifact 크기 회귀
 
 이전 승인 상태에서 일회용 JKS로 만든 Android release AAB 비교 기준선은 `52,133,909 bytes`다. CI와 beta workflow는 `scripts/check-android-artifact-size.sh`로 실제 release AAB 크기를 기록하고 기준선보다 `5,242,880 bytes`를 초과해 증가하면 실패한다. 범용 측정 로직은 `scripts/check-artifact-size.sh`에 두되 Android wrapper가 두 숫자의 단일 소스다.
 
 이 값은 Play delivery download size가 아니라 저장소의 회귀 감지 기준이다. Flutter/engine/plugin을 의도적으로 바꿔 예산을 넘기면 PR에서 원인을 기록하고 새 release artifact를 검증한 뒤 기준선을 갱신한다. 크기를 맞추기 위해 서명, symbol 또는 필수 기능을 임의로 제거하지 않는다.
+
+최종 아이콘 적용 뒤 로컬 일회용 JKS release AAB는 `52,182,006 bytes`였다. 아이콘 적용 직전 검증값 `52,160,480 bytes`보다 `21,526 bytes`, 비교 기준선보다 `48,097 bytes` 증가했으며 현재 예산 안이다.
 
 ## 8. 제출 전 체크리스트
 
@@ -122,9 +127,10 @@ Android/iOS 아이콘은 기본 Flutter 자산이 아닌 최종 MarkSpeak 자산
 - [x] ko-KR store 문구와 필드 길이 자동 검사
 - [x] background/lock-screen 미보장 문구 포함
 - [x] release AAB 크기 기준선과 급증 차단 구현
+- [x] iOS/store 및 Android legacy·round·adaptive·monochrome 앱 아이콘 적용
 - [ ] GitHub Pages 게시 및 두 URL 외부 HTTP 200 확인
 - [ ] Store developer entity와 privacy contact 최종 확정
-- [ ] 최종 아이콘과 실제 RC screenshot 준비
+- [ ] 실제 RC screenshot 준비
 - [ ] release binary/SDK/permission 기준 privacy 답변 재검토
 - [ ] 실제 기기 TTS, 접근성, 오프라인, 30분 재생 QA
 - [ ] Internal/TestFlight 설치본의 store 문구 일치 확인
@@ -135,6 +141,8 @@ Android/iOS 아이콘은 기본 Flutter 자산이 아닌 최종 MarkSpeak 자산
 ruby scripts/test-store-metadata.rb
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
+ruby scripts/test-app-icon-assets.rb
 # macOS only
+swiftc -typecheck scripts/generate-app-icons.swift
 bash scripts/test-ios-app-privacy.sh
 ```

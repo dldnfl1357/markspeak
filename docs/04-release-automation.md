@@ -262,9 +262,9 @@ end
 
 현재 구현은 `.github/workflows/ci.yml`이다. Pull request와 `work`/`main` push에서 Flutter 3.44.6, Java 17, Ruby 3.3.12를 고정하고 다음 세 job을 병렬로 실행한다.
 
-- Ubuntu 24.04 release configuration: lockfile fastlane parse, release input/fail-closed, artifact 예산, Android privacy, store metadata 계약 테스트
+- Ubuntu 24.04 release configuration: lockfile fastlane parse, release input/fail-closed, artifact 예산, Android privacy, app icon, store metadata 계약 테스트
 - Ubuntu 24.04: format, analyze, test coverage, signing fail-closed 검사, debug AAB, 일회용 키로 release AAB 크기와 merged manifest 권한 회귀 검사
-- macOS 15: 실제 SQLite/file adapter와 fake TTS를 사용한 iOS Simulator 통합 테스트, unsigned debug build, embedded privacy manifest 검사
+- macOS 15: 실제 SQLite/file adapter와 fake TTS를 사용한 iOS Simulator 통합 테스트, unsigned debug build, app icon 생성기 typecheck, embedded privacy manifest 검사
 
 workflow 권한은 `contents: read`뿐이며 checkout credential을 남기지 않는다. 같은 PR의 이전 실행은 취소한다. 외부 action은 검증한 release의 전체 commit SHA로 고정한다.
 
