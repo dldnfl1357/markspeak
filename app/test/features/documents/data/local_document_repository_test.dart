@@ -230,24 +230,101 @@ void main() {
     );
   });
 
-  test('a missing internal copy fails without exposing its path', () async {
-    final imported = await repository.importSource(
-      _MemoryDocumentSource.text('missing-copy.md', '본문'),
-    );
-    await File(
-      p.joinAll([root.path, ...p.posix.split(imported.document.localPath)]),
-    ).delete();
+  test(
+    'a missing internal copy fails as corrupt without deleting metadata',
+    () async {
+      final imported = await repository.importSource(
+        _MemoryDocumentSource.text('missing-copy.md', '본문'),
+      );
+      await File(
+        p.joinAll([root.path, ...p.posix.split(imported.document.localPath)]),
+      ).delete();
 
-    await expectLater(
-      repository.openDocument(imported.document.id),
-      throwsA(
-        isA<DocumentStorageFailure>().having(
-          (failure) => failure.code,
-          'code',
-          'file_read_failed',
+      await expectLater(
+        repository.openDocument(imported.document.id),
+        throwsA(
+          isA<CorruptDocumentCopyFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'corrupt_document_copy',
+          ),
         ),
-      ),
-    );
+      );
+      expect(
+        (await repository.listDocuments()).single.id,
+        imported.document.id,
+      );
+    },
+  );
+
+  test('open rejects altered internal copies without mutating state', () async {
+    final mutations = <String, List<int> Function(List<int>)>{
+      'size.md': (bytes) => [...bytes, 0x21],
+      'hash.md': (bytes) {
+        final changed = List<int>.from(bytes);
+        changed[0] = changed[0] == 0x61 ? 0x62 : 0x61;
+        return changed;
+      },
+      'nul.md': (bytes) {
+        final changed = List<int>.from(bytes);
+        changed[0] = 0;
+        return changed;
+      },
+    };
+    final importedDocuments = <ImportedDocument>[];
+
+    for (final mutation in mutations.entries) {
+      final sourceBytes = utf8.encode('${mutation.key} 본문');
+      final imported = await repository.importSource(
+        _MemoryDocumentSource(
+          mutation.key,
+          sourceBytes,
+          declaredSizeBytes: sourceBytes.length,
+        ),
+      );
+      await repository.save(
+        PlaybackProgress(
+          documentId: imported.document.id,
+          segmentIndex: 2,
+          segmentOffset: 3,
+          completed: false,
+          updatedAt: now,
+        ),
+      );
+      final internalCopy = File(
+        p.joinAll([root.path, ...p.posix.split(imported.document.localPath)]),
+      );
+      await internalCopy.writeAsBytes(mutation.value(sourceBytes), flush: true);
+      importedDocuments.add(imported);
+    }
+    now = DateTime.utc(2026, 7, 16, 11);
+
+    for (final imported in importedDocuments) {
+      await expectLater(
+        repository.openDocument(imported.document.id),
+        throwsA(isA<CorruptDocumentCopyFailure>()),
+      );
+      final progress = await repository.loadProgress(imported.document.id);
+      expect(progress?.segmentIndex, 2);
+      expect(progress?.segmentOffset, 3);
+    }
+
+    final retained = {
+      for (final document in await repository.listDocuments())
+        document.id: document,
+    };
+    for (final imported in importedDocuments) {
+      expect(
+        retained[imported.document.id]?.lastOpenedAt,
+        imported.document.lastOpenedAt,
+      );
+      expect(
+        await File(
+          p.joinAll([root.path, ...p.posix.split(imported.document.localPath)]),
+        ).exists(),
+        isTrue,
+      );
+    }
   });
 
   test(

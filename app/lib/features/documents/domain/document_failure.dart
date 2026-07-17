@@ -63,6 +63,15 @@ final class DocumentNotFoundFailure extends DocumentFailure {
       );
 }
 
+final class CorruptDocumentCopyFailure extends DocumentFailure {
+  const CorruptDocumentCopyFailure()
+    : super(
+        code: 'corrupt_document_copy',
+        messageKey: 'document_error_corrupt_copy',
+        retryable: false,
+      );
+}
+
 final class DocumentPickerFailure extends DocumentFailure {
   const DocumentPickerFailure()
     : super(

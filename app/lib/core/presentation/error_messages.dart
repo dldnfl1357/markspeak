@@ -10,6 +10,8 @@ String documentFailureMessage(Object error) {
       'UTF-8로 저장된 Markdown 파일만 지원해요. 파일 인코딩을 바꾼 뒤 다시 시도해 주세요.',
     InvalidDocumentContentFailure() => '이 파일에는 읽을 수 없는 바이너리 데이터가 포함되어 있어요.',
     DocumentNotFoundFailure() => '문서를 찾을 수 없어요. 목록을 새로고침해 주세요.',
+    CorruptDocumentCopyFailure() =>
+      '앱에 저장된 문서가 손상됐어요. 목록에서 삭제한 뒤 원본 파일을 다시 가져와 주세요.',
     DocumentPickerFailure() => '파일 선택기를 열지 못했어요. 잠시 후 다시 시도해 주세요.',
     DocumentStorageFailure() => '기기 저장소 작업에 실패했어요. 여유 공간을 확인해 주세요.',
     _ => '문서를 처리하지 못했어요. 다시 시도해 주세요.',
