@@ -168,6 +168,33 @@ void main() {
     expect(harness.session.state.segmentOffset, 6);
   });
 
+  test(
+    'leaving foreground pauses once and never resumes automatically',
+    () async {
+      final harness = _createHarness();
+      await harness.open();
+      await harness.session.play();
+
+      await harness.session.handleLifecycle(PlaybackLifecycle.inactive);
+
+      expect(harness.session.state.status, PlaybackStatus.paused);
+      expect(harness.session.state.isPrepared, isTrue);
+      expect(harness.engine.stopCalls, 2);
+
+      await harness.session.handleLifecycle(PlaybackLifecycle.background);
+      await harness.session.handleLifecycle(PlaybackLifecycle.detached);
+      await harness.session.handleLifecycle(PlaybackLifecycle.foreground);
+
+      expect(harness.session.state.status, PlaybackStatus.paused);
+      expect(harness.engine.stopCalls, 2);
+      expect(harness.engine.calls, hasLength(1));
+
+      await harness.session.resume();
+      expect(harness.session.state.status, PlaybackStatus.playing);
+      expect(harness.engine.calls, hasLength(2));
+    },
+  );
+
   test('a late completion after stop is ignored', () async {
     final harness = _createHarness();
     await harness.open();

@@ -53,7 +53,7 @@
 
 ## Milestone 2. Playback state machine
 
-현재 상태: `PlaybackSession`이 모든 queue와 상태 전이를 직렬화하고 generation으로 stale callback을 무시한다. 설정 또는 stop 실패 시 engine 준비 상태를 명시적으로 해제해 재생·이전·다음 명령을 차단하며, 새 `open()`의 stop·설정 성공 뒤에만 제어를 복구한다. 발화 실패는 1회만 자동 재시도하고 진행 저장 실패는 queue 전진을 막는다. 플랫폼 정리 실패와 실패한 `stop()` 반환값도 단위·widget 테스트로 고정했다.
+현재 상태: `PlaybackSession`이 모든 queue와 상태 전이를 직렬화하고 generation으로 stale callback을 무시한다. 설정 또는 stop 실패 시 engine 준비 상태를 명시적으로 해제해 재생·이전·다음 명령을 차단하며, 새 `open()`의 stop·설정 성공 뒤에만 제어를 복구한다. Flutter lifecycle은 app-owned 이벤트로 변환하며 foreground 이탈 시 한 번만 pause하고 복귀 뒤 자동 재생하지 않는다. 발화 실패는 1회만 자동 재시도하고 진행 저장 실패는 queue 전진을 막는다. 플랫폼 정리 실패와 실패한 `stop()` 반환값도 단위·widget 테스트로 고정했다.
 
 작업:
 

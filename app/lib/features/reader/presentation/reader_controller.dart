@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers.dart';
@@ -21,10 +22,15 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
   final String documentId;
   PlaybackSession? _session;
   StreamSubscription<PlaybackState>? _stateSubscription;
+  AppLifecycleListener? _lifecycleListener;
 
   @override
   Future<ReaderViewState> build() async {
-    ref.onDispose(() => unawaited(_disposeSession()));
+    ref.onDispose(() {
+      _lifecycleListener?.dispose();
+      _lifecycleListener = null;
+      unawaited(_disposeSession());
+    });
 
     final repository = await ref.read(documentRepositoryProvider.future);
     final openedDocument = await repository.openDocument(documentId);
@@ -34,9 +40,7 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
       preferences.codeBlockPolicy,
     );
 
-    if (!ref.mounted) {
-      throw StateError('reader_disposed');
-    }
+    _ensureMounted();
 
     final engine = ref.read(speechEngineFactoryProvider)();
     final session = PlaybackSession(engine: engine, progressStore: repository);
@@ -57,6 +61,7 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
       voices = const [];
       voicesLoadFailed = true;
     }
+    _ensureMounted();
 
     await session.open(
       documentId: documentId,
@@ -67,6 +72,7 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
         segments.length,
       ),
     );
+    _ensureMounted();
 
     String? settingsErrorCode;
     if (session.state.voiceFallbackApplied) {
@@ -78,6 +84,10 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
       }
     }
 
+    _ensureMounted();
+    _lifecycleListener = AppLifecycleListener(
+      onStateChange: _onAppLifecycleState,
+    );
     _stateSubscription = session.states.listen(_onPlaybackState);
     return ReaderViewState(
       openedDocument: openedDocument,
@@ -212,12 +222,44 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
     state = AsyncData(current.copyWith(playback: playback));
   }
 
+  void _onAppLifecycleState(AppLifecycleState state) {
+    final session = _session;
+    if (session == null) {
+      return;
+    }
+    final lifecycle = switch (state) {
+      AppLifecycleState.resumed => PlaybackLifecycle.foreground,
+      AppLifecycleState.inactive => PlaybackLifecycle.inactive,
+      AppLifecycleState.hidden ||
+      AppLifecycleState.paused => PlaybackLifecycle.background,
+      AppLifecycleState.detached => PlaybackLifecycle.detached,
+    };
+    unawaited(_applyPlaybackLifecycle(session, lifecycle));
+  }
+
+  Future<void> _applyPlaybackLifecycle(
+    PlaybackSession session,
+    PlaybackLifecycle lifecycle,
+  ) async {
+    try {
+      await session.handleLifecycle(lifecycle);
+    } on StateError {
+      // A queued lifecycle callback can race auto-disposal of the reader.
+    }
+  }
+
   Future<void> _disposeSession() async {
     await _stateSubscription?.cancel();
     _stateSubscription = null;
     final session = _session;
     _session = null;
     await session?.dispose();
+  }
+
+  void _ensureMounted() {
+    if (!ref.mounted) {
+      throw StateError('reader_disposed');
+    }
   }
 
   static int _initialSegmentIndex(

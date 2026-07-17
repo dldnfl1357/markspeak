@@ -116,9 +116,9 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 
 | 계층 | 대상 | 실행 빈도 |
 | --- | --- | --- |
-| 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산, 설정·정지 실패 뒤 제어 차단/재준비와 dispose 정리 | 모든 PR |
+| 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산, 설정·정지 실패 뒤 제어 차단/재준비, foreground 이탈 pause/no-auto-resume와 dispose 정리 | 모든 PR |
 | repository unit | fake filesystem/DB를 사용한 import, delete, progress | 모든 PR |
-| widget | 문서 목록, reader, player control, 설정 실패 뒤 비활성화/설정 재적용 복구, 오류/빈 상태, 접근성 | 모든 PR |
+| widget | 문서 목록, reader, player control, 설정 실패 뒤 비활성화/설정 재적용 복구, Flutter lifecycle의 pause/no-auto-resume, 오류/빈 상태, 접근성 | 모든 PR |
 | integration | 외부 파일 가져오기 → 내부 복사/SQLite → 실제 preferences adapter로 code 정책 저장 → fake engine 재생/진행 저장 → 앱 트리 폐기·DB 재개방 → 설정·다음 구간 복원/완료 → 내부 복사 삭제 | 모든 PR의 iOS Simulator |
 | screenshot integration | 합성 fixture로 빈 목록 → 문서 목록 → reader → 설정 → 개인정보 화면 재현과 PNG capture | 모든 PR의 iOS Simulator, RC 자산 생성 시 host driver |
 | platform TTS smoke | 설치된 오프라인 음성, 한국어·영어 완료, stop 취소와 callback 불변식 | 각 RC의 Android/iOS 실제 기기에서 opt-in 실행 |
@@ -221,7 +221,7 @@ flutter test \
 | 5 MiB 문서 가져오기 | 저사양 실제 기기 | 저사양 실제 기기 | 종료·ANR 없이 reader가 열리고 import-to-first-speech와 peak memory 기록 |
 | 한국어/영어 오프라인 TTS | 실제 기기 | 실제 기기 | 비네트워크 음성을 명시 선택해 두 언어가 들리고 completion callback 수신 |
 | 30분 연속 한국어 재생 | 실제 기기 | 실제 기기 | 크래시·중복 발화 없음 |
-| 앱 전환 | 실제 기기 | 실제 기기 | MVP 정책에 맞게 일관된 상태 표시 |
+| 앱 전환 | 실제 기기 | 실제 기기 | foreground 이탈 시 한 번만 일시정지하고 복귀 뒤 자동 재생하지 않으며, 사용자가 명시적으로 재개 가능 |
 | 프로세스 종료 후 재실행 | 실제 기기 | 실제 기기 | 마지막 완료 세그먼트 복원 |
 | 음성 데이터 없음 | 가능한 기기 | 가능한 기기 | 설치/설정 방법 안내 |
 | 다크 모드/큰 글자 | 실제 기기 | 실제 기기 | 잘림 없이 핵심 제어 가능 |

@@ -91,6 +91,42 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
+  testWidgets('leaving foreground pauses playback without auto-resume', (
+    tester,
+  ) async {
+    final engine = FakeSpeechEngine();
+    await tester.pumpWidget(
+      readerTestApp(
+        documentId: 'document-a',
+        repository: FakeDocumentRepository(documents: [fakeOpenedDocument()]),
+        engine: engine,
+        preferencesStore: MemoryReaderPreferencesStore(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('playback-primary')));
+    await tester.pumpAndSettle();
+
+    try {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+
+      expect(find.text('계속 재생'), findsOneWidget);
+      expect(engine.stopCalls, 2);
+      expect(engine.calls, hasLength(1));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('계속 재생'), findsOneWidget);
+      expect(engine.stopCalls, 2);
+      expect(engine.calls, hasLength(1));
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+    }
+  });
+
   testWidgets(
     'configuration failure disables controls until settings reprepare playback',
     (tester) async {
