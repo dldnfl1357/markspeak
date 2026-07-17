@@ -289,6 +289,7 @@ CREATE TABLE playback_progress (
 - migration은 단위 테스트하고, 실패 시 DB 파일을 자동 삭제하지 않는다.
 - `playback_progress`는 원문이 아닌 재생 편의용 파생 데이터다. row를 domain model로 만들기 전에 document ID, 정수 타입, 음수가 아닌 index/offset, `completed`의 0/1 값과 timestamp 변환 가능성을 검증한다. 유효하지 않으면 문서 metadata나 내부 파일을 삭제하지 않고 progress만 없는 것으로 취급해 처음부터 재생하며, 다음 정상 progress 저장이 같은 row를 덮어쓴다.
 - 설정은 `shared_preferences`의 versioned JSON payload 한 key에 저장해 locale·voice·속도·음높이·code 정책이 한 backend mutation으로 바뀌게 한다. payload가 없을 때만 이전 다중 key를 읽고, payload가 존재하지만 손상됐거나 지원하지 않는 version이면 stale legacy 값을 되살리지 않고 안전한 기본값을 사용한다. 이 계약은 앱 수준 부분 적용을 막지만 platform storage의 물리적 내구성을 별도로 보장하지는 않는다. 문서/진행 위치는 SQLite에 둔다.
+- repository와 database는 close 시작 시 논리적으로 닫혀 새 읽기·쓰기를 거부하지만 backend handle 종료 완료 여부는 별도로 관리한다. backend close가 실패하면 닫힌 상태를 다시 열지 않은 채 후속 close로 물리 정리를 재시도할 수 있어야 한다. 동시에 호출된 database close는 하나의 in-flight 종료를 공유하고, 성공 뒤 반복 호출은 no-op이다.
 
 ## 7. 오류 모델
 

@@ -438,6 +438,63 @@ void main() {
 
     expect(await fileStore.listStagedDeletions(), isEmpty);
   });
+
+  test(
+    'failed metadata close can be retried without reopening access',
+    () async {
+      await repository.close();
+      final metadataStore = _RetryableCloseMetadataStore();
+      repository = LocalDocumentRepository(
+        metadataStore: metadataStore,
+        fileStore: fileStore,
+        idGenerator: () => 'unused',
+        clock: () => now,
+      );
+
+      await expectLater(
+        repository.close(),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'metadata_close_failed',
+          ),
+        ),
+      );
+      expect(metadataStore.closeCalls, 1);
+      await expectLater(
+        repository.listDocuments(),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'repository_closed',
+          ),
+        ),
+      );
+
+      metadataStore.failClose = false;
+      await repository.close();
+      await repository.close();
+      expect(metadataStore.closeCalls, 2);
+    },
+  );
+}
+
+final class _RetryableCloseMetadataStore implements DocumentMetadataStore {
+  bool failClose = true;
+  int closeCalls = 0;
+
+  @override
+  Future<void> close() async {
+    closeCalls++;
+    if (failClose) {
+      throw const DocumentStorageFailure('metadata_close_failed');
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _ControllableDocumentFileStore implements DocumentFileStore {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -219,6 +220,97 @@ void main() {
       await database.close();
     }
   });
+
+  test(
+    'failed close remains retryable and concurrent retries coalesce',
+    () async {
+      final controlledDatabase = _CloseControlledDatabase();
+      final database = await DocumentDatabase.open(
+        path: 'controlled.sqlite3',
+        factory: _SingleDatabaseFactory(controlledDatabase),
+      );
+
+      await expectLater(
+        database.close(),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'database_close_failed',
+          ),
+        ),
+      );
+      expect(controlledDatabase.closeCalls, 1);
+      await expectLater(
+        database.findDocumentById('closed'),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'database_closed',
+          ),
+        ),
+      );
+
+      controlledDatabase.failClose = false;
+      controlledDatabase.closeGate = Completer<void>();
+      final firstRetry = database.close();
+      final concurrentRetry = database.close();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controlledDatabase.closeCalls, 2);
+      controlledDatabase.closeGate!.complete();
+      await Future.wait([firstRetry, concurrentRetry]);
+      await database.close();
+      expect(controlledDatabase.closeCalls, 2);
+    },
+  );
+}
+
+final class _SingleDatabaseFactory implements DatabaseFactory {
+  _SingleDatabaseFactory(this.database);
+
+  final Database database;
+
+  @override
+  Future<Database> openDatabase(
+    String path, {
+    OpenDatabaseOptions? options,
+  }) async {
+    return database;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _CloseControlledDatabase implements Database {
+  bool failClose = true;
+  int closeCalls = 0;
+  Completer<void>? closeGate;
+  bool _isOpen = true;
+
+  @override
+  bool get isOpen => _isOpen;
+
+  @override
+  String get path => 'controlled.sqlite3';
+
+  @override
+  Future<void> close() async {
+    closeCalls++;
+    if (failClose) {
+      throw StateError('simulated close failure');
+    }
+    final gate = closeGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    _isOpen = false;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Future<void> _createVersionOneSchema(Database database) async {
