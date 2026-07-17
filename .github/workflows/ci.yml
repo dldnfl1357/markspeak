@@ -16,8 +16,35 @@ concurrency:
 
 env:
   FLUTTER_VERSION: "3.44.6"
+  RUBY_VERSION: "3.3.12"
+  FASTLANE_OPT_OUT_USAGE: "1"
+  FASTLANE_SKIP_UPDATE_CHECK: "1"
 
 jobs:
+  release-configuration:
+    name: Release configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby and locked fastlane
+        uses: ruby/setup-ruby@003a5c4d8d6321bd302e38f6f0ec593f77f06600 # v1.319.0
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+          bundler-cache: true
+
+      - name: Test release input contracts
+        run: bash scripts/test-release-contract.sh
+
+      - name: Parse fastlane configuration
+        run: |
+          bundle exec fastlane lanes
+          bash scripts/test-fastlane-contract.sh
+
   quality-and-android:
     name: Quality and Android debug build
     runs-on: ubuntu-24.04

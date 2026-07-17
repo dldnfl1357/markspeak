@@ -1,0 +1,149 @@
+require "json"
+
+EXPECTED_ANDROID_PACKAGE = "com.woori.markspeak"
+EXPECTED_IOS_BUNDLE_ID = "com.woori.markspeak"
+
+def required_environment(name)
+  value = ENV[name]&.strip
+  UI.user_error!("Required environment variable #{name} is missing.") if value.nil? || value.empty?
+  value
+end
+
+def required_identifier(name, expected)
+  value = required_environment(name)
+  UI.user_error!("#{name} must be #{expected}.") unless value == expected
+  value
+end
+
+def required_artifact(name, extension)
+  path = File.expand_path(required_environment(name))
+  UI.user_error!("#{name} must point to a #{extension} file.") unless File.file?(path) && File.extname(path) == extension
+  UI.user_error!("#{name} points to an empty file.") unless File.size?(path)
+  path
+end
+
+def positive_integer_environment(name)
+  value = required_environment(name)
+  UI.user_error!("#{name} must be a positive decimal integer.") unless value.match?(/\A[1-9][0-9]*\z/)
+  number = value.to_i
+  UI.user_error!("#{name} exceeds the store-supported range.") if number > 2_100_000_000
+  number
+end
+
+def release_version
+  value = required_environment("IOS_APP_VERSION")
+  UI.user_error!("IOS_APP_VERSION must be a stable SemVer value.") unless value.match?(/\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\z/)
+  value
+end
+
+def play_service_account_json
+  value = required_environment("PLAY_SERVICE_ACCOUNT_JSON")
+  begin
+    parsed = JSON.parse(value)
+  rescue JSON::ParserError
+    UI.user_error!("PLAY_SERVICE_ACCOUNT_JSON is not valid JSON.")
+  end
+  UI.user_error!("PLAY_SERVICE_ACCOUNT_JSON must contain a JSON object.") unless parsed.is_a?(Hash)
+  required_keys = %w[type client_email private_key]
+  missing_keys = required_keys.reject { |key| parsed[key].is_a?(String) && !parsed[key].empty? }
+  UI.user_error!("PLAY_SERVICE_ACCOUNT_JSON is missing required service-account fields.") unless missing_keys.empty?
+  UI.user_error!("PLAY_SERVICE_ACCOUNT_JSON must be a service-account credential.") unless parsed["type"] == "service_account"
+  value
+end
+
+opt_out_usage
+skip_docs
+
+before_all do
+  ensure_bundle_exec
+end
+
+platform :android do
+  desc "Upload a signed Android App Bundle to Google Play Internal"
+  lane :internal do
+    upload_to_play_store(
+      package_name: required_identifier("ANDROID_PACKAGE_NAME", EXPECTED_ANDROID_PACKAGE),
+      aab: required_artifact("ANDROID_AAB_PATH", ".aab"),
+      json_key_data: play_service_account_json,
+      track: "internal",
+      release_status: "completed",
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc "Promote one tested Internal version code to a staged Production rollout"
+  lane :promote do
+    rollout = required_environment("PLAY_ROLLOUT")
+    UI.user_error!("PLAY_ROLLOUT must be greater than 0 and at most 1.") unless rollout.match?(/\A(?:0\.[0-9]*[1-9][0-9]*|1(?:\.0+)?)\z/)
+    promotion_status = rollout.to_f == 1.0 ? "completed" : "inProgress"
+
+    upload_to_play_store(
+      package_name: required_identifier("ANDROID_PACKAGE_NAME", EXPECTED_ANDROID_PACKAGE),
+      json_key_data: play_service_account_json,
+      track: "internal",
+      track_promote_to: "production",
+      track_promote_release_status: promotion_status,
+      version_code: positive_integer_environment("ANDROID_VERSION_CODE"),
+      rollout: rollout.to_f,
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+end
+
+platform :ios do
+  private_lane :asc_key do
+    app_store_connect_api_key(
+      key_id: required_environment("APP_STORE_CONNECT_KEY_ID"),
+      issuer_id: required_environment("APP_STORE_CONNECT_ISSUER_ID"),
+      key_content: required_environment("APP_STORE_CONNECT_KEY_BASE64"),
+      is_key_content_base64: true
+    )
+  end
+
+  desc "Install existing App Store signing material without creating or rotating it"
+  lane :prepare_signing do
+    setup_ci if ENV["CI"]
+    match(
+      type: "appstore",
+      readonly: true,
+      git_url: required_environment("MATCH_GIT_URL"),
+      app_identifier: [required_identifier("IOS_BUNDLE_ID", EXPECTED_IOS_BUNDLE_ID)],
+      team_id: required_environment("APPLE_TEAM_ID"),
+      api_key: asc_key
+    )
+  end
+
+  desc "Upload a signed IPA to TestFlight without external distribution"
+  lane :beta do
+    upload_to_testflight(
+      api_key: asc_key,
+      ipa: required_artifact("IOS_IPA_PATH", ".ipa"),
+      skip_waiting_for_build_processing: false,
+      distribute_external: false
+    )
+  end
+
+  desc "Select an uploaded TestFlight build and submit it for review without automatic release"
+  lane :submit_for_review do
+    upload_to_app_store(
+      api_key: asc_key,
+      app_identifier: required_identifier("IOS_BUNDLE_ID", EXPECTED_IOS_BUNDLE_ID),
+      app_version: release_version,
+      build_number: positive_integer_environment("IOS_BUILD_NUMBER").to_s,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: true,
+      automatic_release: false,
+      force: true
+    )
+  end
+end

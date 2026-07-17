@@ -88,22 +88,19 @@ iOS            CFBundleShortVersionString=1.3.0, CFBundleVersion=248
 Gemfile
 fastlane/
 ├── Appfile
-├── Fastfile
-└── metadata/
-    ├── android/
-    └── ios/
+└── Fastfile
 .github/workflows/
 ├── ci.yml
 ├── release-beta.yml
 └── promote-production.yml
 ```
 
-`Gemfile.lock`을 커밋해 fastlane 버전을 고정한다.
+`Gemfile.lock`을 커밋해 fastlane과 모든 전이 gem 버전/checksum을 고정한다. 현재 release 도구 기준은 fastlane 2.237.0, Ruby 3.3.12, Bundler 4.0.16이다. `ruby/setup-ruby`도 release tag가 아니라 검증한 commit SHA로 고정한다. store metadata 디렉터리는 실제 자산을 관리하기 시작할 때 만든다.
 
 ```ruby
 source "https://rubygems.org"
 
-gem "fastlane"
+gem "fastlane", "2.237.0"
 ```
 
 ## 6. GitHub Secrets와 Variables
@@ -121,16 +118,16 @@ gem "fastlane"
 | `APP_STORE_CONNECT_ISSUER_ID` | iOS | Issuer ID |
 | `APP_STORE_CONNECT_KEY_BASE64` | iOS | `.p8` 파일 base64 |
 | `MATCH_PASSWORD` | iOS | signing repo 암호화 비밀번호 |
-| `MATCH_GIT_BASIC_AUTHORIZATION` 또는 SSH key | iOS | private signing repo 읽기 인증 |
+| `MATCH_GIT_BASIC_AUTHORIZATION` | iOS | private signing repo readonly clone 인증 |
 
 ### 6.2 Variables
 
 | 이름 | 예시 |
 | --- | --- |
-| `ANDROID_PACKAGE_NAME` | `com.yourdomain.markdownvoice` |
-| `IOS_BUNDLE_ID` | `com.yourdomain.markdownvoice` |
 | `APPLE_TEAM_ID` | Apple Developer Team ID |
 | `MATCH_GIT_URL` | private signing repository URL |
+
+package name과 bundle ID는 workflow와 fastlane 양쪽에서 `com.woori.markspeak`로 검증한다. 다른 앱으로 잘못 업로드되는 것을 막기 위해 CI variable로 재정의하지 않는다.
 
 비밀값은 PR from fork에 전달하지 않는다. secret을 파일로 복원하는 step에는 `set -x`를 켜지 않고, 임시 파일은 job 종료 시 폐기되는 runner 경로에만 만든다.
 
@@ -167,9 +164,9 @@ keyPassword=replace-with-key-password
 
 Play에는 upload key만 CI에 제공한다. Play App Signing의 app signing key를 CI로 내보내지 않는다.
 
-## 8. Fastfile 뼈대
+## 8. Fastfile 구현
 
-아래는 설계 예시다. 설치된 fastlane 버전의 action parameter를 확인하고 실제 경로에 맞춰 테스트한다.
+현재 구현은 `fastlane/Fastfile`이다. 사용 통계를 끄고 `bundle exec` 실행을 강제하며, 필수 환경값·artifact 확장자와 크기·고정 package/bundle ID·service account JSON 형태·버전 코드와 rollout 범위를 store 호출 전에 검증한다. 아래는 핵심 동작을 요약한 코드이며 공통 fail-closed helper는 실제 파일을 기준으로 한다.
 
 ```ruby
 default_platform(:android)
@@ -184,6 +181,7 @@ platform :android do
       track: "internal",
       release_status: "completed",
       skip_upload_metadata: true,
+      skip_upload_changelogs: true,
       skip_upload_images: true,
       skip_upload_screenshots: true
     )
@@ -196,10 +194,13 @@ platform :android do
       json_key_data: ENV.fetch("PLAY_SERVICE_ACCOUNT_JSON"),
       track: "internal",
       track_promote_to: "production",
-      rollout: ENV.fetch("PLAY_ROLLOUT", "0.1").to_f,
+      track_promote_release_status: ENV.fetch("PLAY_ROLLOUT").to_f == 1.0 ? "completed" : "inProgress",
+      version_code: ENV.fetch("ANDROID_VERSION_CODE").to_i,
+      rollout: ENV.fetch("PLAY_ROLLOUT").to_f,
       skip_upload_apk: true,
       skip_upload_aab: true,
       skip_upload_metadata: true,
+      skip_upload_changelogs: true,
       skip_upload_images: true,
       skip_upload_screenshots: true
     )
@@ -224,12 +225,13 @@ platform :ios do
       readonly: true,
       git_url: ENV.fetch("MATCH_GIT_URL"),
       app_identifier: [ENV.fetch("IOS_BUNDLE_ID")],
+      team_id: ENV.fetch("APPLE_TEAM_ID"),
       api_key: asc_key
     )
   end
 
   desc "Upload signed IPA to TestFlight"
-  lane :testflight do
+  lane :beta do
     upload_to_testflight(
       api_key: asc_key,
       ipa: ENV.fetch("IOS_IPA_PATH"),
@@ -238,12 +240,16 @@ platform :ios do
     )
   end
 
-  desc "Upload selected build metadata; review submission remains explicit"
-  lane :store_upload do
+  desc "Submit a selected TestFlight build without automatic release"
+  lane :submit_for_review do
     upload_to_app_store(
       api_key: asc_key,
-      ipa: ENV.fetch("IOS_IPA_PATH"),
-      submit_for_review: false,
+      app_version: ENV.fetch("IOS_APP_VERSION"),
+      build_number: ENV.fetch("IOS_BUILD_NUMBER"),
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: true,
       automatic_release: false
     )
   end
@@ -254,8 +260,9 @@ end
 
 ## 9. PR CI
 
-현재 구현은 `.github/workflows/ci.yml`이다. Pull request와 `work`/`main` push에서 Flutter 3.44.6과 Java 17을 고정하고 다음 두 job을 병렬로 실행한다.
+현재 구현은 `.github/workflows/ci.yml`이다. Pull request와 `work`/`main` push에서 Flutter 3.44.6, Java 17, Ruby 3.3.12를 고정하고 다음 세 job을 병렬로 실행한다.
 
+- Ubuntu 24.04 release configuration: lockfile fastlane parse, release input/fail-closed 계약 테스트
 - Ubuntu 24.04: format, analyze, test coverage, signing fail-closed 검사, debug AAB
 - macOS 15: 실제 SQLite/file adapter와 fake TTS를 사용한 iOS Simulator 통합 테스트, unsigned debug build
 
@@ -307,14 +314,18 @@ jobs:
 
 ## 10. 태그 기반 beta 배포
 
+현재 구현은 `.github/workflows/release-beta.yml`이다. tag가 `main`에 포함된 commit을 가리키는지 확인하고, strict stable SemVer와 store build-number 범위를 `scripts/release-contract.sh`로 재검증한다. 두 store job은 quality job이 모두 통과한 뒤에만 secret에 접근한다. 실제 upload key와 store 계정이 아직 연결되지 않았으므로 원격 업로드 성공은 미검증 상태다.
+
 trigger:
 
 ```yaml
 on:
   push:
     tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v*.*.*"
 ```
+
+trigger glob은 넓게 받고 `^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$` 계약으로 다시 거부한다. prerelease/build metadata와 leading zero는 beta 자동 배포에서 허용하지 않는다.
 
 공통 사전 단계:
 
@@ -337,7 +348,7 @@ cd ..
 bundle exec fastlane android internal
 ```
 
-iOS job은 `macos-latest`에서 실행한다.
+iOS job은 `macos-15`에서 실행한다. `app/ios/Runner.xcodeproj`의 Release/Profile은 `match AppStore com.woori.markspeak` profile과 `APPLE_TEAM_ID`를 요구하고, `ExportOptions.plist`는 manual `app-store-connect` export를 사용한다.
 
 ```bash
 bundle exec fastlane ios prepare_signing
@@ -351,7 +362,7 @@ flutter build ipa --release \
 export IOS_IPA_PATH="$(find "$PWD/build/ios/ipa" -maxdepth 1 -name '*.ipa' -print -quit)"
 test -n "$IOS_IPA_PATH"
 cd ..
-bundle exec fastlane ios testflight
+bundle exec fastlane ios beta
 ```
 
 Apple build는 macOS runner, Xcode, signing certificate, provisioning profile이 모두 맞아야 한다. `macos-latest` 변경으로 Xcode가 바뀌면 예고 없이 깨질 수 있으므로 release 안정화 기간에는 검증된 runner image/Xcode를 명시적으로 고정한다.
@@ -360,12 +371,17 @@ Apple build는 macOS runner, Xcode, signing certificate, provisioning profile이
 
 `promote-production.yml`은 `workflow_dispatch`로만 실행하고 `environment: production`을 지정한다.
 
+현재 구현은 workflow 시작 시 `actions: read` 권한으로 GitHub API의 `production` environment에 required reviewer rule이 실제로 있는지 확인한다. 단순히 같은 이름의 무보호 environment가 자동 생성된 경우에는 store job 전에 실패한다. Android와 iOS store job도 각각 `environment: production`을 참조하므로 승인 전에는 store secret을 사용하는 단계가 시작되지 않는다. `deployments: write` 외의 쓰기 권한은 부여하지 않는다.
+
+승격 job은 과거 tag 안의 자동화 코드를 실행하지 않는다. workflow를 시작한 commit이 `main`에 포함됐는지 먼저 검증하고 그 정확한 commit의 잠긴 Fastfile을 사용하되, store API에는 입력으로 확인한 tag의 Android/iOS build 번호만 지정한다.
+
 입력 예:
 
-- version/tag
-- Android rollout 비율: 기본 0.1
-- iOS build number
-- release notes 확인 checkbox
+- stable release tag
+- 정확히 테스트한 Android version code와 iOS build number
+- Android rollout 비율: 0.1, 0.25, 0.5, 1.0 중 하나
+- 실제 기기 QA/privacy 확인 checkbox
+- `PROMOTE vX.Y.Z` 명시 확인 문자열
 
 승인 전 확인:
 
@@ -376,7 +392,7 @@ Apple build는 macOS runner, Xcode, signing certificate, provisioning profile이
 - 새 권한이나 SDK가 정책 문서에 반영됨
 - 지원 URL과 개인정보처리방침 접근 가능
 
-Android는 10% 단계적 출시 후 지표를 확인하고 25% → 50% → 100%로 늘린다. iOS는 심사 제출과 자동/수동 release 여부를 분리한다.
+Android는 지정한 Internal version code 하나만 Production으로 승격한다. 10% 단계적 출시 후 지표를 확인하고 25% → 50% → 100%로 늘린다. iOS는 이미 처리된 TestFlight build를 심사에 제출하지만 `automatic_release: false`를 강제해 심사 통과 후 공개는 다시 사람의 store 결정을 요구한다.
 
 ## 12. 롤백과 장애 대응
 

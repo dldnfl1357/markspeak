@@ -8,3 +8,11 @@ app/android/keystore/
 *.p8
 *.p12
 *.mobileprovision
+
+# Local Ruby and fastlane output
+.bundle/
+vendor/bundle/
+fastlane/Preview.html
+fastlane/report.xml
+fastlane/screenshots/
+fastlane/test_output/

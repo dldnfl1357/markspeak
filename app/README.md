@@ -28,6 +28,8 @@ Riverpod provider가 저장소·파일 선택기·compiler·TTS factory·설정 
 
 현재 Flutter 3.44.6의 Android와 iOS Simulator 빌드는 성공한다. iPhone Simulator에서 light/dark 전환과 접근성 큰 글자 레이아웃을 확인했고, 별도 통합 테스트가 외부 원본을 보존한 import부터 완료 진행 저장과 앱 내부 삭제까지 검증한다. PR CI는 같은 Flutter 버전으로 format, analyze, test coverage, Android debug AAB, iOS Simulator 통합 테스트와 build를 수행한다. Android release signing은 `key.properties` 또는 명시적인 CI 환경변수가 모두 있을 때만 활성화되며, 누락 시 debug key로 폴백하지 않는다. `file_picker` 11.0.2는 이 SDK의 AGP 9 호환 모드에서 Kotlin source가 컴파일되지 않아 채택하지 않았고, Flutter 3.44 built-in Kotlin 지원을 명시한 `file_selector`로 교체했다. `flutter_tts` 4.2.5는 Android에서 자체 Kotlin Gradle Plugin을 적용하고 iOS에서 Swift Package Manager를 지원하지 않는다는 향후 호환성 경고가 남아 있다.
 
+iOS Release/Profile은 store build에서만 `APPLE_TEAM_ID`, Apple Distribution 인증서와 `match AppStore com.woori.markspeak` profile을 요구한다. Simulator Debug build에는 이 설정을 강제하지 않는다. 실제 Apple signing material과 TestFlight upload는 계정 소유자가 readonly match 저장소와 App Store Connect secret을 연결한 뒤 검증한다.
+
 ## 실제 기기에서 남은 TTS 검증
 
 - [ ] Android에서 한국어/영어 고정 문장 재생과 정지

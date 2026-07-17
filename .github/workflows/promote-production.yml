@@ -1,0 +1,170 @@
+name: Promote production
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Stable release tag already tested in Internal and TestFlight
+        required: true
+        type: string
+      android_version_code:
+        description: Exact tested Google Play Internal version code
+        required: true
+        type: string
+      ios_build_number:
+        description: Exact processed TestFlight build number
+        required: true
+        type: string
+      android_rollout:
+        description: Initial Android production rollout fraction
+        required: true
+        default: "0.1"
+        type: choice
+        options:
+          - "0.1"
+          - "0.25"
+          - "0.5"
+          - "1.0"
+      qa_confirmed:
+        description: Internal/TestFlight device QA and store privacy answers are complete
+        required: true
+        type: boolean
+      confirmation:
+        description: Type PROMOTE followed by the release tag, for example PROMOTE v1.0.0
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  deployments: write
+
+concurrency:
+  group: production-promotion
+  cancel-in-progress: false
+
+env:
+  RUBY_VERSION: "3.3.12"
+  FASTLANE_OPT_OUT_USAGE: "1"
+  FASTLANE_SKIP_UPDATE_CHECK: "1"
+
+jobs:
+  validate:
+    name: Validate tested release and protected environment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      release_tag: ${{ steps.release.outputs.release_tag }}
+      version: ${{ steps.release.outputs.version }}
+      android_version_code: ${{ steps.release.outputs.android_version_code }}
+      ios_build_number: ${{ steps.release.outputs.ios_build_number }}
+      android_rollout: ${{ steps.release.outputs.android_rollout }}
+    steps:
+      - name: Check out release automation
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require explicit QA confirmation
+        if: inputs.qa_confirmed != true
+        run: |
+          echo "Production promotion requires completed device QA and privacy review." >&2
+          exit 1
+
+      - name: Validate production inputs and tag ancestry
+        id: release
+        env:
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+          ANDROID_VERSION_CODE_INPUT: ${{ inputs.android_version_code }}
+          IOS_BUILD_NUMBER_INPUT: ${{ inputs.ios_build_number }}
+          ANDROID_ROLLOUT_INPUT: ${{ inputs.android_rollout }}
+          CONFIRMATION_INPUT: ${{ inputs.confirmation }}
+        run: |
+          bash scripts/release-contract.sh production \
+            "$RELEASE_TAG_INPUT" \
+            "$ANDROID_VERSION_CODE_INPUT" \
+            "$IOS_BUILD_NUMBER_INPUT" \
+            "$ANDROID_ROLLOUT_INPUT" \
+            "$CONFIRMATION_INPUT" >> "$GITHUB_OUTPUT"
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Production automation must run from a commit contained in main." >&2
+            exit 1
+          fi
+          tag_commit="$(git rev-list -n 1 "$RELEASE_TAG_INPUT" 2>/dev/null || true)"
+          if [[ -z "$tag_commit" ]] || ! git merge-base --is-ancestor "$tag_commit" origin/main; then
+            echo "Production promotion requires an existing release tag contained in main." >&2
+            exit 1
+          fi
+
+      - name: Require production environment reviewers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviewer_rules="$(
+            gh api "repos/$GITHUB_REPOSITORY/environments/production" \
+              --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length'
+          )"
+          if [[ "$reviewer_rules" -lt 1 ]]; then
+            echo "The production environment must have required reviewers before promotion." >&2
+            exit 1
+          fi
+
+  android-production:
+    name: Promote Android to Production
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    env:
+      ANDROID_PACKAGE_NAME: com.woori.markspeak
+      ANDROID_VERSION_CODE: ${{ needs.validate.outputs.android_version_code }}
+      PLAY_ROLLOUT: ${{ needs.validate.outputs.android_rollout }}
+    steps:
+      - name: Check out trusted release automation
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Ruby and locked fastlane
+        uses: ruby/setup-ruby@003a5c4d8d6321bd302e38f6f0ec593f77f06600 # v1.319.0
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+          bundler-cache: true
+
+      - name: Promote exact Internal version code to staged Production
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: bundle exec fastlane android promote
+
+  ios-production:
+    name: Submit iOS build for review
+    needs: validate
+    runs-on: macos-15
+    timeout-minutes: 30
+    environment: production
+    env:
+      IOS_BUNDLE_ID: com.woori.markspeak
+      IOS_APP_VERSION: ${{ needs.validate.outputs.version }}
+      IOS_BUILD_NUMBER: ${{ needs.validate.outputs.ios_build_number }}
+    steps:
+      - name: Check out trusted release automation
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Ruby and locked fastlane
+        uses: ruby/setup-ruby@003a5c4d8d6321bd302e38f6f0ec593f77f06600 # v1.319.0
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+          bundler-cache: true
+
+      - name: Submit selected TestFlight build without automatic release
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
+        run: bundle exec fastlane ios submit_for_review
