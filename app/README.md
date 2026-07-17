@@ -6,6 +6,8 @@ Markdown를 AST로 해석해 발화 세그먼트로 만들고, Android/iOS 내�
 
 문서는 최대 5 MiB까지 허용하고 `.md`와 `.markdown`만 가져온다. byte stream을 엄격한 UTF-8로 해석하고 NUL을 차단한 뒤 SHA-256으로 중복을 판정한다. 앱 내부 파일을 먼저 atomic rename으로 확정하고 metadata transaction이 실패하면 파일을 롤백한다. 삭제가 중단되어 `.trash` 파일이 남으면 다음 저장소 시작 때 SQLite 상태를 기준으로 원복하거나 삭제를 마무리한다. 같은 hash는 기존 문서를 열고, 같은 이름이라도 내용이 다르면 별도 UUID로 보관한다.
 
+Markdown compiler는 UTF-8 크기가 1 MiB 이상이면 AST 파싱, hash, 세그먼트 생성을 별도 Dart isolate에서 실행한다. 작은 문서는 isolate 시작 비용 없이 호출 isolate에서 처리하며 두 경로는 같은 순수 컴파일 함수와 결정적 결과를 공유한다. `dart run tool/benchmark_large_document.dart --sizes-mib=1,5`는 원문이나 파일 정보를 출력하지 않고 크기, 세그먼트 수, 총 컴파일 시간과 최대 이벤트 루프 지연만 기록한다.
+
 Riverpod provider가 저장소·파일 선택기·compiler·TTS factory·설정 저장소를 주입한다. 문서 목록은 최근 순서, 가져온 시각, 크기와 이어 들을 위치를 보여 준다. reader는 GitHub Flavored Markdown을 표시하지만 링크를 자동 실행하지 않고, 이미지 URI를 로드하지 않은 채 대체 텍스트만 표시한다. 하단 player bar는 현재 세그먼트, 전체 진행률, 재생 상태와 일치하는 버튼 label을 제공한다. 음성/locale, 속도, 음높이, 코드 블록 정책은 기기 로컬 설정에 저장한다.
 
 ## 의존성 결정

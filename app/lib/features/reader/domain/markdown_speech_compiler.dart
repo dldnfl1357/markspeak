@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:characters/characters.dart';
 import 'package:crypto/crypto.dart';
@@ -13,8 +14,22 @@ abstract interface class MarkdownSpeechCompiler {
   );
 }
 
+typedef MarkdownCompilationRunner =
+    Future<List<SpeechSegment>> Function(
+      String markdown,
+      SpeechCompilationOptions options,
+    );
+
 final class AstMarkdownSpeechCompiler implements MarkdownSpeechCompiler {
-  const AstMarkdownSpeechCompiler();
+  const AstMarkdownSpeechCompiler({
+    this.backgroundThresholdBytes = defaultBackgroundThresholdBytes,
+    this.backgroundRunner = _compileInBackground,
+  }) : assert(backgroundThresholdBytes > 0);
+
+  static const defaultBackgroundThresholdBytes = 1024 * 1024;
+
+  final int backgroundThresholdBytes;
+  final MarkdownCompilationRunner backgroundRunner;
 
   @override
   Future<List<SpeechSegment>> compile(
@@ -25,18 +40,43 @@ final class AstMarkdownSpeechCompiler implements MarkdownSpeechCompiler {
       return const [];
     }
 
-    final parser = md.Document(extensionSet: md.ExtensionSet.gitHubFlavored);
-    final nodes = parser.parse(_maskIgnoredSections(markdown));
-    final emitter = _SegmentEmitter(
-      source: markdown,
-      documentHash: sha256.convert(utf8.encode(markdown)).toString(),
-      options: options,
-    );
-    for (final node in nodes) {
-      emitter.visitBlock(node);
+    final markdownBytes = utf8.encode(markdown);
+    if (markdownBytes.length >= backgroundThresholdBytes) {
+      return backgroundRunner(markdown, options);
     }
-    return List.unmodifiable(emitter.segments);
+    return _compileSynchronously(
+      markdown,
+      options,
+      markdownBytes: markdownBytes,
+    );
   }
+}
+
+Future<List<SpeechSegment>> _compileInBackground(
+  String markdown,
+  SpeechCompilationOptions options,
+) {
+  return Isolate.run(() => _compileSynchronously(markdown, options));
+}
+
+List<SpeechSegment> _compileSynchronously(
+  String markdown,
+  SpeechCompilationOptions options, {
+  List<int>? markdownBytes,
+}) {
+  final parser = md.Document(extensionSet: md.ExtensionSet.gitHubFlavored);
+  final nodes = parser.parse(_maskIgnoredSections(markdown));
+  final emitter = _SegmentEmitter(
+    source: markdown,
+    documentHash: sha256
+        .convert(markdownBytes ?? utf8.encode(markdown))
+        .toString(),
+    options: options,
+  );
+  for (final node in nodes) {
+    emitter.visitBlock(node);
+  }
+  return List.unmodifiable(emitter.segments);
 }
 
 final class _SegmentEmitter {

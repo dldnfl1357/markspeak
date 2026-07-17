@@ -146,12 +146,34 @@
 - Store 공식 도구가 같은 fail-closed 계약과 양 플랫폼 자동화를 더 작은 의존성으로 제공할 때
 - 잠긴 Ruby/Fastlane 조합이 지원 runner에서 더 이상 실행되지 않을 때
 
+## ADR-008. 1 MiB 이상 Markdown 컴파일은 별도 isolate 사용
+
+상태: 채택
+
+결정:
+
+- 입력의 정확한 UTF-8 크기가 1 MiB 이상이면 AST 파싱, SHA-256과 발화 세그먼트 생성을 `Isolate.run`에서 실행한다.
+- 작은 문서는 isolate 시작과 결과 복사 비용 없이 호출 isolate에서 같은 순수 컴파일 함수를 실행한다.
+- 1 MiB 합성 입력을 CI에서 측정해 총 컴파일 5초, 최대 이벤트 루프 지연 250ms를 넘으면 실패시킨다. 이 값은 기기 성능 SLA가 아니라 동기 파싱 재유입을 잡는 회귀 한도다.
+
+근거:
+
+- Dart 3.12.2 로컬 기준 기존 구현은 1 MiB를 577ms에 컴파일하는 동안 이벤트 루프를 574ms 막았고, 5 MiB는 2.61초 동안 막았다.
+- isolate 적용 뒤 같은 세그먼트 10,697개/53,497개를 만들면서 최대 이벤트 루프 지연은 각각 4.5ms/10.5ms였다. 총 컴파일 시간은 각각 약 590ms/2.62초로 비슷해 응답성을 얻기 위해 처리량을 희생하지 않았다.
+- 새 runtime/plugin 의존성을 추가하지 않고 순수 Dart domain 경계를 유지한다.
+
+비용과 재검토 조건:
+
+- 큰 문서 원문과 결과 segment graph를 isolate 사이에서 복사하므로 peak memory가 증가한다.
+- 실제 저사양 기기에서 결과 복사 지연이나 메모리 압박이 확인되면 streaming segment protocol 또는 장기 실행 worker isolate를 검토한다.
+- 측정값은 개발 머신 기준점이므로 Flutter/Dart/parser 변경 뒤 같은 도구와 실제 기기 import-to-first-speech 측정을 함께 갱신한다.
+
 ## 주요 리스크 표
 
 | 리스크 | 가능성 | 영향 | 대응 |
 | --- | --- | --- | --- |
 | TTS callback 순서/지원 차이 | 높음 | 높음 | adapter 정규화, generation ID, 실제 기기 test |
-| 긴 문서에서 UI 정지 | 중간 | 높음 | 크기 제한, segment streaming/isolate, 성능 fixture |
+| 긴 문서에서 UI 정지 | 낮음 | 높음 | 5 MiB 제한, 1 MiB 이상 isolate, 1/5 MiB 성능 fixture와 CI 응답성 예산 |
 | Markdown 발화가 부자연스러움 | 높음 | 중간 | AST 규칙과 fixture, 사용자 설정 최소 제공 |
 | iOS signing 실패 | 높음 | 중간 | 로컬 1회 성공 후 CI, match readonly, 버전 고정 |
 | Play service account 과권한 | 중간 | 높음 | 앱 단위 최소 권한, 결제 권한 금지, key 회전 |

@@ -104,6 +104,13 @@ jobs:
       - name: Test with coverage
         run: flutter test --coverage
 
+      - name: Check large-document responsiveness
+        run: >-
+          dart run tool/benchmark_large_document.dart
+          --sizes-mib=1
+          --max-compile-ms=5000
+          --max-event-loop-delay-ms=250
+
       - name: Verify release signing fails closed
         run: bash ../scripts/check-android-release-signing.sh
 

@@ -225,10 +225,17 @@ MVP에 외부 분석 SDK를 넣지 않는다. 개발 빌드의 로컬 structured
 
 ```bash
 flutter test
+dart run tool/benchmark_large_document.dart --sizes-mib=1,5
+dart run tool/benchmark_large_document.dart \
+  --sizes-mib=1 \
+  --max-compile-ms=5000 \
+  --max-event-loop-delay-ms=250
 flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
 flutter build appbundle --release
 flutter build ipa --release
 ```
+
+첫 명령은 1 MiB와 최대 허용 크기인 5 MiB의 측정값을 JSON Lines로 기록한다. 두 번째 명령은 CI 회귀 게이트다. 1 MiB 합성 문서의 총 컴파일 5초와 최대 이벤트 루프 지연 250ms는 사용자 체감 성능 보장이 아니라, 호출 isolate에서 약 0.6초 동안 동기 파싱하던 구현이 재유입되는 것을 잡는 넉넉한 회귀 한도다. 입력은 메모리에서 결정적으로 생성하며 출력에는 Markdown 본문, 파일명이나 경로를 포함하지 않는다. 실제 기기에서는 import부터 첫 발화까지의 시간도 별도로 기록한다.
 
 iOS build는 macOS와 signing 구성이 필요하다. 로컬에서 signing 없이 가능한 검증과 스토어용 archive 검증을 구분한다.
 

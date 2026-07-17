@@ -22,6 +22,7 @@ Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS �
 - Milestone 0의 온디바이스 TTS spike, Milestone 1의 AST 기반 발화 컴파일러, Milestone 2의 `PlaybackSession`, Milestone 3의 문서 가져오기·SQLite 저장소, Milestone 4의 문서 라이브러리·리더 UI가 들어 있다.
 - 재생 상태 머신은 중복 play 직렬화, pause/resume, 이전/다음 이동, 문서 전환 generation 보호, 1회 오류 재시도, 세그먼트 완료 진행 저장, locale 기본 음성 폴백을 처리한다.
 - 문서 저장소는 최대 5 MiB, 엄격한 UTF-8과 NUL 검증, SHA-256 중복 판정, 원자적 내부 복사, 최근 정렬, 진행 복원, 외부 원본과 분리된 삭제 및 중단된 삭제 복구를 처리한다.
+- Markdown compiler는 UTF-8 기준 1 MiB 이상 문서를 별도 Dart isolate에서 처리한다. CI는 합성 1 MiB 문서의 총 컴파일과 UI 이벤트 루프 지연 예산을 검사한다.
 - 앱 화면은 파일 가져오기·empty/loading/error 상태, 최근 문서와 진행 위치, Markdown 미리보기, 재생 바, 음성·속도·코드 설정, 시스템 다크 모드와 큰 글자 접근성을 제공한다.
 - PR과 `work`/`main` push에서 format, analyze, test coverage, Android debug AAB, iOS Simulator 통합 테스트와 build를 검증하는 GitHub Actions CI가 들어 있다.
 - Android release 빌드는 upload key 설정이 완전할 때만 서명되며, 키 파일이나 값이 하나라도 없으면 debug key로 폴백하지 않고 실패한다.
@@ -43,6 +44,7 @@ flutter pub get
 dart format --output=none --set-exit-if-changed .
 flutter analyze
 flutter test
+dart run tool/benchmark_large_document.dart --sizes-mib=1,5
 flutter build appbundle --debug
 ```
 
