@@ -6,6 +6,7 @@ import '../../playback/domain/playback_progress.dart';
 import '../domain/document.dart';
 import '../domain/document_failure.dart';
 import 'document_metadata_store.dart';
+import 'document_storage_layout.dart';
 
 final class DocumentDatabase implements DocumentMetadataStore {
   DocumentDatabase._(this._database);
@@ -237,22 +238,69 @@ final class DocumentDatabase implements DocumentMetadataStore {
   }
 
   static Document _documentFromRow(Map<String, Object?> row) {
+    final id = row['id'];
+    final displayName = row['display_name'];
+    final localPath = row['local_path'];
+    final contentHash = row['content_hash'];
+    final sizeBytes = row['size_bytes'];
+    final importedAtMilliseconds = row['imported_at'];
+    final lastOpenedAtMilliseconds = row['last_opened_at'];
+    final encoding = row['encoding'];
+    if (id is! String ||
+        !DocumentStorageLayout.isValidDocumentId(id) ||
+        displayName is! String ||
+        !_isValidDisplayName(displayName) ||
+        localPath is! String ||
+        DocumentStorageLayout.documentIdFromRelativePath(localPath) != id ||
+        contentHash is! String ||
+        !_contentHashPattern.hasMatch(contentHash) ||
+        sizeBytes is! int ||
+        sizeBytes < 0 ||
+        importedAtMilliseconds is! int ||
+        lastOpenedAtMilliseconds is! int ||
+        encoding is! String ||
+        encoding != 'utf-8') {
+      throw const DocumentStorageFailure('database_corrupt_document');
+    }
+
+    DateTime importedAt;
+    DateTime lastOpenedAt;
+    try {
+      importedAt = DateTime.fromMillisecondsSinceEpoch(
+        importedAtMilliseconds,
+        isUtc: true,
+      );
+      lastOpenedAt = DateTime.fromMillisecondsSinceEpoch(
+        lastOpenedAtMilliseconds,
+        isUtc: true,
+      );
+    } on ArgumentError {
+      throw const DocumentStorageFailure('database_corrupt_document');
+    }
     return Document(
-      id: row['id']! as String,
-      displayName: row['display_name']! as String,
-      localPath: row['local_path']! as String,
-      contentHash: row['content_hash']! as String,
-      sizeBytes: row['size_bytes']! as int,
-      importedAt: DateTime.fromMillisecondsSinceEpoch(
-        row['imported_at']! as int,
-        isUtc: true,
-      ),
-      lastOpenedAt: DateTime.fromMillisecondsSinceEpoch(
-        row['last_opened_at']! as int,
-        isUtc: true,
-      ),
-      encoding: row['encoding']! as String,
+      id: id,
+      displayName: displayName,
+      localPath: localPath,
+      contentHash: contentHash,
+      sizeBytes: sizeBytes,
+      importedAt: importedAt,
+      lastOpenedAt: lastOpenedAt,
+      encoding: encoding,
     );
+  }
+
+  static final RegExp _contentHashPattern = RegExp(r'^[a-f0-9]{64}$');
+  static final RegExp _displayNameControlPattern = RegExp(r'[\x00-\x1F\x7F]');
+
+  static bool _isValidDisplayName(String value) {
+    if (value.isEmpty || value.trim() != value) {
+      return false;
+    }
+    final portable = value.replaceAll('\\', '/');
+    final extension = p.posix.extension(value).toLowerCase();
+    return portable == p.posix.basename(portable) &&
+        !_displayNameControlPattern.hasMatch(value) &&
+        (extension == '.md' || extension == '.markdown');
   }
 
   static Map<String, Object?> _documentToRow(Document document) {

@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/document_failure.dart';
+import 'document_storage_layout.dart';
 
 typedef AtomicFileMove = Future<void> Function(File source, String destination);
 
@@ -38,10 +39,6 @@ final class StagedDocumentDeletion {
 }
 
 final class IoDocumentFileStore implements DocumentFileStore {
-  static final RegExp _documentImportArtifactName = RegExp(
-    r'^[A-Za-z0-9_-]{1,80}\.md(?:\.part)?$',
-  );
-
   factory IoDocumentFileStore({
     required Directory rootDirectory,
     AtomicFileMove? moveFile,
@@ -123,7 +120,7 @@ final class IoDocumentFileStore implements DocumentFileStore {
           continue;
         }
         final name = p.basename(entity.path);
-        if (_documentImportArtifactName.hasMatch(name)) {
+        if (DocumentStorageLayout.isImportArtifactName(name)) {
           artifacts.add(p.posix.join('documents', name));
         }
       }

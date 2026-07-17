@@ -36,7 +36,7 @@ void main() {
       'id': 'legacy',
       'display_name': 'legacy.md',
       'local_path': 'documents/legacy.md',
-      'content_hash': 'same-hash',
+      'content_hash': _contentHash,
       'size_bytes': 12,
       'imported_at': 1000,
       'last_opened_at': 2000,
@@ -55,7 +55,7 @@ void main() {
           id: 'duplicate',
           displayName: 'duplicate.md',
           localPath: 'documents/duplicate.md',
-          contentHash: 'same-hash',
+          contentHash: _contentHash,
           sizeBytes: 1,
           importedAt: DateTime.fromMillisecondsSinceEpoch(3000, isUtc: true),
           lastOpenedAt: DateTime.fromMillisecondsSinceEpoch(3000, isUtc: true),
@@ -100,7 +100,7 @@ void main() {
           id: 'document',
           displayName: 'document.md',
           localPath: 'documents/document.md',
-          contentHash: 'hash',
+          contentHash: _contentHash,
           sizeBytes: 10,
           importedAt: now,
           lastOpenedAt: now,
@@ -186,7 +186,7 @@ void main() {
           id: 'document',
           displayName: 'document.md',
           localPath: 'documents/document.md',
-          contentHash: 'hash-$index',
+          contentHash: index.toRadixString(16).padLeft(64, '0'),
           sizeBytes: 10,
           importedAt: now,
           lastOpenedAt: now,
@@ -265,7 +265,82 @@ void main() {
       expect(controlledDatabase.closeCalls, 2);
     },
   );
+
+  test(
+    'corrupt document metadata fails closed without deleting rows',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'markspeak-corrupt-documents-',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) {
+          await directory.delete(recursive: true);
+        }
+      });
+      final invalidUpdates = <Map<String, Object>>[
+        {'id': ''},
+        {'display_name': ''},
+        {'display_name': '../outside.md'},
+        {'local_path': '../outside.md'},
+        {'local_path': 'documents/other.md'},
+        {'content_hash': 'not-a-sha256'},
+        {'size_bytes': -1},
+        {'imported_at': 'invalid'},
+        {'last_opened_at': 1 << 62},
+        {'encoding': 'utf-16'},
+      ];
+
+      for (var index = 0; index < invalidUpdates.length; index++) {
+        final path = p.join(directory.path, 'document-$index.sqlite3');
+        var database = await DocumentDatabase.open(
+          path: path,
+          factory: databaseFactoryFfi,
+        );
+        final now = DateTime.utc(2026, 7, 16);
+        await database.insertDocument(
+          Document(
+            id: 'document',
+            displayName: 'document.md',
+            localPath: 'documents/document.md',
+            contentHash: _contentHash,
+            sizeBytes: 10,
+            importedAt: now,
+            lastOpenedAt: now,
+          ),
+        );
+        await database.close();
+
+        final rawDatabase = await databaseFactoryFfi.openDatabase(path);
+        await rawDatabase.update('documents', invalidUpdates[index]);
+        await rawDatabase.close();
+
+        database = await DocumentDatabase.open(
+          path: path,
+          factory: databaseFactoryFfi,
+        );
+        await expectLater(
+          database.listDocuments(),
+          throwsA(
+            isA<DocumentStorageFailure>().having(
+              (failure) => failure.code,
+              'code',
+              'database_corrupt_document',
+            ),
+          ),
+          reason: 'invalid update ${invalidUpdates[index]}',
+        );
+        await database.close();
+
+        final inspection = await databaseFactoryFfi.openDatabase(path);
+        expect(await inspection.query('documents'), hasLength(1));
+        await inspection.close();
+      }
+    },
+  );
 }
+
+const _contentHash =
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 final class _SingleDatabaseFactory implements DatabaseFactory {
   _SingleDatabaseFactory(this.database);

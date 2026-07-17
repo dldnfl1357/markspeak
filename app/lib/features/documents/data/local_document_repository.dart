@@ -15,6 +15,7 @@ import '../domain/document_repository.dart';
 import 'document_database.dart';
 import 'document_file_store.dart';
 import 'document_metadata_store.dart';
+import 'document_storage_layout.dart';
 
 final class LocalDocumentRepository implements DocumentRepository {
   factory LocalDocumentRepository({
@@ -134,10 +135,10 @@ final class LocalDocumentRepository implements DocumentRepository {
       }
 
       final id = _idGenerator();
-      if (!RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(id)) {
+      if (!DocumentStorageLayout.isValidDocumentId(id)) {
         throw const DocumentStorageFailure('document_id_invalid');
       }
-      final localPath = p.posix.join('documents', '$id.md');
+      final localPath = DocumentStorageLayout.relativeDocumentPath(id);
       final importedAt = _now();
       final document = Document(
         id: id,
@@ -182,7 +183,7 @@ final class LocalDocumentRepository implements DocumentRepository {
     _ensureOpen();
     final deletions = await _fileStore.listStagedDeletions();
     for (final deletion in deletions) {
-      final documentId = _documentIdFromLocalPath(
+      final documentId = DocumentStorageLayout.documentIdFromRelativePath(
         deletion.originalRelativePath,
       );
       final document = documentId == null
@@ -308,15 +309,6 @@ final class LocalDocumentRepository implements DocumentRepository {
       throw const UnsupportedDocumentFailure();
     }
     return basename;
-  }
-
-  static String? _documentIdFromLocalPath(String localPath) {
-    final basename = p.posix.basename(localPath);
-    if (!basename.endsWith('.md')) {
-      return null;
-    }
-    final id = basename.substring(0, basename.length - '.md'.length);
-    return RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(id) ? id : null;
   }
 
   static Never _throwStable(
