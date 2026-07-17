@@ -89,7 +89,7 @@
 
 ## Milestone 4. Reader UI
 
-현재 상태: 문서 목록과 reader UI를 구현했고, iOS Simulator 통합 테스트가 외부 원본을 보존한 import부터 fake TTS 완료, SQLite 진행 저장, 앱 내부 복사 삭제까지 검증한다. 실제 TTS와 화면 리더 검증은 남아 있다.
+현재 상태: 문서 목록과 reader UI를 구현했고, iOS Simulator 통합 테스트가 외부 원본을 보존한 import부터 fake TTS 완료, SQLite 진행 저장, 앱 내부 복사 삭제까지 검증한다. 빈/채워진 목록, reader light/dark, 설정, 개인정보 화면은 자동 label·tap target·contrast 지침과 200% 글자 전체 흐름을 통과한다. 실제 TTS와 TalkBack/VoiceOver 검증은 남아 있다.
 
 작업:
 

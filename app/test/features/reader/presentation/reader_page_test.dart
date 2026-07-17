@@ -147,6 +147,7 @@ void main() {
 
     expect(find.text('이미지: 구조도'), findsOneWidget);
     expect(find.text('문서 링크'), findsOneWidget);
+    expect(find.byType(SelectionArea), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
