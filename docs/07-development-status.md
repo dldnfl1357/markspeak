@@ -75,7 +75,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `3e6a8c6` internal document copy integrity merge 이후 현재 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `619d203` 2026-07-18 progress checkpoint merge 이후 최종 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -112,10 +112,11 @@
 | repository 초기화 오류 보존 커밋 | `c02f351` `fix(storage): preserve startup recovery failures` |
 | repository provider dispose 안전성 커밋 | `70eace7` `fix(storage): close disposed repository providers` |
 | 내부 문서 복사본 무결성 커밋 | `2e36bed` `fix(storage): verify internal copies on open` |
+| 2026-07-18 진행 체크포인트 커밋 | `b3c7d27` `docs(status): add July 18 progress checkpoint` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants, duplicate import copy recovery, repository initialization error safety, repository provider disposal safety와 internal document copy integrity를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-18 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 갱신 전 로컬 `work`는 107개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants, duplicate import copy recovery, repository initialization error safety, repository provider disposal safety와 internal document copy integrity를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-18 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 최종 상태 문서 커밋까지 포함한 로컬 `work`는 110개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -237,6 +238,7 @@
 | DB write invariant 계약 | traversal ID, 경로 포함 표시명, ID 불일치 local path, 비-SHA-256 hash, 비-UTF-8 encoding Document 5종이 `database_invalid_document`로 mutation 0건, storage ID가 아닌 progress가 `database_invalid_progress`로 row 0건인 실제 SQLite unit 2개 통과 |
 | 중복 import 복사본 복구 계약 | 같은 hash metadata의 내부 복사본을 삭제한 뒤 재입력하면 기존 ID·metadata를 재사용하면서 파일을 atomic 복원하고 열 수 있으며, 복원 실패를 주입하면 storage failure를 반환하고 기존 최근 열람 시각·metadata를 유지하는 repository unit 2개 통과. 수정 전 재입력 성공 직후 `PathNotFoundException` 재현 확인 |
 | 내부 복사본 read-time 무결성 계약 | 누락 파일과 크기 변경·동일 길이 hash 변경·NUL 주입 3종을 `corrupt_document_copy`로 거부하고 metadata·progress·손상 파일·최근 열람 시각을 보존하는 repository unit 2개, 삭제 후 원본 재가져오기 안내 unit 1개 통과. 수정 전 변경 본문이 정상 open되고 최근 시각이 갱신되던 경로 확인 |
+| 2026-07-18 진행 문서 계약 | 진행 체크포인트 최종본에서 Markdown 18개 링크·code fence·heading anchor, P0 요구사항 20개 추적성, Git 추적 경로 225개 중 text 184개의 민감정보·production logging 검사를 재실행해 통과 |
 | P0 요구사항 추적성 계약 | FR 12개·NFR 8개의 digest, ID 누락·중복·순서, 자동/수동 근거와 repository-local 경로 검사 통과 |
 | Markdown 문서 무결성 계약 | fixture를 제외한 Git Markdown 18개의 code fence·local link·heading anchor 통과. 임시 probe의 unclosed fence, missing file, missing anchor를 각각 의도대로 거부한 뒤 probe 제거 |
 | 민감정보·logging 계약 | 225개 Git 추적 경로 중 184개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
