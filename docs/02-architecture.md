@@ -140,7 +140,7 @@ abstract interface class SpeechEngine {
 
 앱의 재생 상태는 plugin callback을 그대로 노출하지 않고 이 이벤트로 정규화한다.
 
-`getInstalledVoices()`는 plugin 원본 map을 그대로 노출하지 않는다. Android의 `network_required`가 boolean 또는 문자열 `"0"`/`"1"`일 수 있음을 정규화하고, `notInstalled` feature가 있는 항목은 제외한 뒤 안정적인 app-owned voice ID와 locale을 반환한다. 명시된 voice는 network 연결이 필요하지 않고 `_`/`-`와 대소문자를 정규화한 locale이 설정과 같을 때만 사용할 수 있다. adapter는 이 조건을 plugin mutation 전에 확인하고, `PlaybackSession`은 조건을 만족하지 않는 저장 voice를 locale 기본 음성으로 폴백한다. `configure()`는 plugin이 locale 또는 voice 선택을 `0`/`false`로 거부하면 `voice_unavailable`, 속도·음높이·볼륨을 거부하면 `configuration_failed`를 던져야 한다. 설정 실패를 늦은 발화 오류로 숨기지 않는다.
+`getInstalledVoices()`는 plugin 원본 map을 그대로 노출하지 않는다. Android의 `network_required`가 boolean 또는 문자열 `"0"`/`"1"`일 수 있음을 정규화하고, `notInstalled` feature가 있는 항목은 제외한 뒤 안정적인 app-owned voice ID와 locale을 반환한다. 명시된 voice는 network 연결이 필요하지 않고 `_`/`-`와 대소문자를 정규화한 locale이 설정과 같을 때만 사용할 수 있다. adapter는 이 조건을 plugin mutation 전에 확인하고, `PlaybackSession`은 조건을 만족하지 않는 저장 voice를 locale 기본 음성으로 폴백한다. `configure()`는 plugin이 locale 또는 voice 선택을 `0`/`false`로 거부하면 `voice_unavailable`, 속도·음높이·볼륨을 거부하면 `configuration_failed`를 던져야 한다. `stop()`의 `0`/`false` 결과도 `stop_failed`로 처리한다. 설정·정지 실패를 성공이나 늦은 발화 오류로 숨기지 않는다.
 
 Android `TextToSpeech`의 숫자 오류는 adapter 밖으로 그대로 보내지 않는다. 현재 `flutter_tts` 4.2.5가 전달하는 고정 callback 형식을 완전히 일치시킨 경우에만 아래 app-owned code로 바꾸고, 형식이나 숫자가 알려지지 않았으면 `platform_speech_error`로 축소한다. callback 원문은 UI나 로그에 넣지 않는다.
 
@@ -207,8 +207,10 @@ stateDiagram-v2
 - `play()`가 연속 호출되어도 동일 세그먼트를 두 번 enqueue하지 않는다.
 - 엔진 callback에 session generation 번호를 붙여 이전 세션의 늦은 callback을 무시한다.
 - 새 문서를 열 때 기존 엔진을 먼저 stop하고 queue를 교체한다.
+- `PlaybackState.isPrepared`는 기존 발화를 성공적으로 stop하고 현재 설정을 적용해 새 발화를 안전하게 시작할 수 있음을 뜻한다. 설정 또는 stop 실패 시 `false`로 내려 재생·이전·다음 제어를 막고, 새 `open()`이 stop과 설정을 모두 성공한 뒤에만 다시 `true`로 올린다. 발화 자체나 진행 저장 실패는 이미 terminal callback을 받은 뒤이므로 재시도할 수 있게 `true`를 유지한다.
 - 진행 위치는 세그먼트 완료 시 즉시 저장한다. progress callback이 안정적일 때만 세그먼트 내부 offset을 추가 저장한다.
 - 앱 lifecycle 변화는 상태 머신 이벤트로 전달한다.
+- session과 adapter의 dispose는 플랫폼 stop/cleanup이 실패해도 app-owned event/state stream을 반드시 닫는다.
 
 ## 5. 데이터 흐름
 

@@ -40,7 +40,7 @@ String speechFailureMessage(String? code) {
     'progress_save_failed' => '재생 위치를 저장하지 못해 멈췄어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.',
     'settings_save_failed' => '설정은 적용했지만 다음 실행을 위해 저장하지 못했어요.',
     'document_compile_failed' => '읽을 문장을 다시 만드는 데 실패했어요.',
-    'stop_failed' => '음성 재생을 중지하지 못했어요. 잠시 후 다시 시도해 주세요.',
+    'stop_failed' => '음성 재생을 중지하지 못했어요. 잠시 후 읽기 설정을 다시 적용해 주세요.',
     null => '음성 재생에 문제가 생겼어요. 다시 시도해 주세요.',
     _ => '음성 엔진이 응답하지 않아요. 기기 TTS 설정을 확인한 뒤 다시 시도해 주세요.',
   };

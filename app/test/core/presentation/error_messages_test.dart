@@ -28,6 +28,10 @@ void main() {
       '현재 구간을 음성 서비스에 요청하지 못했어요. 다시 시도해 주세요.',
     );
     expect(
+      speechFailureMessage('stop_failed'),
+      '음성 재생을 중지하지 못했어요. 잠시 후 읽기 설정을 다시 적용해 주세요.',
+    );
+    expect(
       speechFailureMessage('unknown_failure'),
       '음성 엔진이 응답하지 않아요. 기기 TTS 설정을 확인한 뒤 다시 시도해 주세요.',
     );

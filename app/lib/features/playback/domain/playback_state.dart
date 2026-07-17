@@ -8,6 +8,7 @@ final class PlaybackState {
     required this.segmentCount,
     required this.segmentOffset,
     required this.generation,
+    required this.isPrepared,
     required this.voiceFallbackApplied,
     this.errorCode,
   }) : assert(segmentCount >= 0),
@@ -18,6 +19,12 @@ final class PlaybackState {
        ),
        assert(segmentOffset >= 0),
        assert(generation >= 0),
+       assert(
+         isPrepared ||
+             status == PlaybackStatus.idle ||
+             status == PlaybackStatus.loading ||
+             status == PlaybackStatus.error,
+       ),
        assert(
          (status == PlaybackStatus.error && errorCode != null) ||
              (status != PlaybackStatus.error && errorCode == null),
@@ -30,6 +37,7 @@ final class PlaybackState {
       segmentCount = 0,
       segmentOffset = 0,
       generation = 0,
+      isPrepared = false,
       voiceFallbackApplied = false,
       errorCode = null;
 
@@ -39,6 +47,7 @@ final class PlaybackState {
   final int segmentCount;
   final int segmentOffset;
   final int generation;
+  final bool isPrepared;
   final bool voiceFallbackApplied;
   final String? errorCode;
 }
