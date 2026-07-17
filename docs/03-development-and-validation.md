@@ -182,6 +182,12 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 - preferences load 대기 중 dispose되면 compiler/provider를 다시 읽지 않음
 - 설정 저장 대기 중 dispose되면 stale notifier state를 쓰지 않고 session/engine 정리
 
+### 5.7 저장 progress 무결성 필수 테스트
+
+- 음수 segment index/offset, 0/1 이외 completed 값과 잘못된 타입을 domain model로 전달하지 않음
+- DateTime 지원 범위를 벗어난 timestamp는 문서 저장소 전체 오류 대신 progress 없음으로 폴백
+- 손상 progress 폴백 뒤에도 문서 metadata는 유지되고 다음 정상 저장으로 같은 row 복구
+
 ## 6. Fake와 platform 검증
 
 `FakeSpeechEngine`은 테스트가 원하는 순서로 이벤트를 발생시킬 수 있어야 한다.

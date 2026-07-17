@@ -22,7 +22,7 @@ Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS �
 - Milestone 0의 온디바이스 TTS spike, Milestone 1의 AST 기반 발화 컴파일러, Milestone 2의 `PlaybackSession`, Milestone 3의 문서 가져오기·SQLite 저장소, Milestone 4의 문서 라이브러리·리더 UI가 들어 있다.
 - 재생 상태 머신은 중복 play 직렬화, pause/resume, 이전/다음 이동, 문서 전환 generation 보호, 1회 오류 재시도, 세그먼트 완료 진행 저장, locale 기본 음성 폴백을 처리한다. 설정·정지 실패로 엔진 안전성이 불명확하면 제어를 차단하고 새 stop·설정이 성공한 뒤에만 복구한다.
 - TTS adapter는 플랫폼이 거부한 locale·voice·속성 설정과 `stop()` 결과를 명시적 실패로 처리하고, Android의 문자열 `network_required` 값을 정규화하며 `notInstalled` 음성을 설치 목록에서 제외한다. 저장된 voice가 온라인 전용이거나 현재 locale과 다르면 선택을 지우고 같은 locale의 시스템 기본 음성으로 폴백한다. Android의 음성 데이터·network·output·service·synthesis·invalid request 오류도 app-owned code와 행동 가능한 한국어 안내로 정규화하며 plugin 원문은 노출하지 않는다. 실제 callback을 검사하는 opt-in 한국어·영어 스모크 테스트도 제공한다.
-- 문서 저장소는 최대 5 MiB, 엄격한 UTF-8과 NUL 검증, SHA-256 중복 판정, 원자적 내부 복사, 최근 정렬, 진행 복원, 외부 원본과 분리된 삭제 및 중단된 삭제 복구를 처리한다.
+- 문서 저장소는 최대 5 MiB, 엄격한 UTF-8과 NUL 검증, SHA-256 중복 판정, 원자적 내부 복사, 최근 정렬, 진행 복원, 외부 원본과 분리된 삭제 및 중단된 삭제 복구를 처리한다. 손상된 파생 progress는 문서를 유지한 채 처음부터 재생으로 폴백한다.
 - 문서 목록 controller는 동시 가져오기를 하나의 picker/import 작업으로 합치고, 폐기 뒤 상태 갱신과 느린 이전 load의 최신 목록 덮어쓰기를 차단한다.
 - reader controller는 초기 저장소·문서·설정·compile 대기 중 화면이 폐기되면 다음 I/O와 engine 생성을 중단하고 폐기된 provider를 다시 읽지 않는다.
 - Markdown compiler는 UTF-8 기준 1 MiB 이상 문서를 별도 Dart isolate에서 처리한다. CI는 합성 1 MiB 문서의 총 컴파일과 UI 이벤트 루프 지연 예산을 검사한다.

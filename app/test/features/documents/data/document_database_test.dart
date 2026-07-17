@@ -130,6 +130,95 @@ void main() {
       await database.close();
     },
   );
+
+  test('invalid persisted progress falls back to no resume position', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'markspeak-corrupt-progress-',
+    );
+    addTearDown(() async {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    });
+    final invalidRows = <Map<String, Object>>[
+      {
+        'segment_index': -1,
+        'segment_offset': 0,
+        'completed': 0,
+        'updated_at': 1000,
+      },
+      {
+        'segment_index': 0,
+        'segment_offset': -1,
+        'completed': 0,
+        'updated_at': 1000,
+      },
+      {
+        'segment_index': 0,
+        'segment_offset': 0,
+        'completed': 2,
+        'updated_at': 1000,
+      },
+      {
+        'segment_index': 0,
+        'segment_offset': 0,
+        'completed': 0,
+        'updated_at': 'invalid',
+      },
+      {
+        'segment_index': 0,
+        'segment_offset': 0,
+        'completed': 0,
+        'updated_at': 1 << 62,
+      },
+    ];
+
+    for (var index = 0; index < invalidRows.length; index++) {
+      final path = p.join(directory.path, 'progress-$index.sqlite3');
+      var database = await DocumentDatabase.open(
+        path: path,
+        factory: databaseFactoryFfi,
+      );
+      final now = DateTime.utc(2026, 7, 16);
+      await database.insertDocument(
+        Document(
+          id: 'document',
+          displayName: 'document.md',
+          localPath: 'documents/document.md',
+          contentHash: 'hash-$index',
+          sizeBytes: 10,
+          importedAt: now,
+          lastOpenedAt: now,
+        ),
+      );
+      await database.close();
+
+      final rawDatabase = await databaseFactoryFfi.openDatabase(path);
+      await rawDatabase.insert('playback_progress', {
+        'document_id': 'document',
+        ...invalidRows[index],
+      });
+      await rawDatabase.close();
+
+      database = await DocumentDatabase.open(
+        path: path,
+        factory: databaseFactoryFfi,
+      );
+      expect(await database.loadProgress('document'), isNull);
+      expect(await database.findDocumentById('document'), isNotNull);
+      await database.saveProgress(
+        PlaybackProgress(
+          documentId: 'document',
+          segmentIndex: 1,
+          segmentOffset: 0,
+          completed: false,
+          updatedAt: now,
+        ),
+      );
+      expect((await database.loadProgress('document'))?.segmentIndex, 1);
+      await database.close();
+    }
+  });
 }
 
 Future<void> _createVersionOneSchema(Database database) async {

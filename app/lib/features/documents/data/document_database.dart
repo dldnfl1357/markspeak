@@ -125,17 +125,7 @@ final class DocumentDatabase implements DocumentMetadataStore {
       if (rows.isEmpty) {
         return null;
       }
-      final row = rows.single;
-      return PlaybackProgress(
-        documentId: row['document_id']! as String,
-        segmentIndex: row['segment_index']! as int,
-        segmentOffset: row['segment_offset']! as int,
-        completed: (row['completed']! as int) == 1,
-        updatedAt: DateTime.fromMillisecondsSinceEpoch(
-          row['updated_at']! as int,
-          isUtc: true,
-        ),
-      );
+      return _progressFromRow(rows.single, expectedDocumentId: documentId);
     });
   }
 
@@ -258,6 +248,46 @@ final class DocumentDatabase implements DocumentMetadataStore {
       'last_opened_at': document.lastOpenedAt.toUtc().millisecondsSinceEpoch,
       'encoding': document.encoding,
     };
+  }
+
+  static PlaybackProgress? _progressFromRow(
+    Map<String, Object?> row, {
+    required String expectedDocumentId,
+  }) {
+    final documentId = row['document_id'];
+    final segmentIndex = row['segment_index'];
+    final segmentOffset = row['segment_offset'];
+    final completed = row['completed'];
+    final updatedAtMilliseconds = row['updated_at'];
+    if (documentId is! String ||
+        documentId.isEmpty ||
+        documentId != expectedDocumentId ||
+        segmentIndex is! int ||
+        segmentIndex < 0 ||
+        segmentOffset is! int ||
+        segmentOffset < 0 ||
+        completed is! int ||
+        (completed != 0 && completed != 1) ||
+        updatedAtMilliseconds is! int) {
+      return null;
+    }
+
+    DateTime updatedAt;
+    try {
+      updatedAt = DateTime.fromMillisecondsSinceEpoch(
+        updatedAtMilliseconds,
+        isUtc: true,
+      );
+    } on ArgumentError {
+      return null;
+    }
+    return PlaybackProgress(
+      documentId: documentId,
+      segmentIndex: segmentIndex,
+      segmentOffset: segmentOffset,
+      completed: completed == 1,
+      updatedAt: updatedAt,
+    );
   }
 
   Future<T> _read<T>(String code, Future<T> Function() operation) async {
