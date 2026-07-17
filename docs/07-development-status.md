@@ -12,7 +12,7 @@
 - Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 102개로 검증했다.
 - UTF-8 1 MiB 이상 Markdown 컴파일을 별도 Dart isolate로 분리했고, 결정적 1/5 MiB benchmark와 CI 응답성 예산으로 UI isolate 동기 파싱 재유입을 차단한다.
 - 빈/채워진 문서 목록, reader light/dark, 설정과 개인정보 화면은 Flutter의 label·Android/iOS tap target·text contrast 지침을 통과하며 200% 글자 핵심 흐름도 자동 검증한다.
-- iOS Simulator import 통합 테스트 1개가 외부 원본 파일 import, 앱 내부 복사와 SQLite, AST 발화, fake TTS 완료, 진행 저장, 앱 내부 복사 삭제를 한 흐름으로 검증한다.
+- Android Emulator와 iOS Simulator import 통합 테스트 1개가 외부 원본 파일 import, 앱 내부 복사와 SQLite, AST 발화, fake TTS 진행 저장, 앱 트리 폐기와 DB 재개방 뒤 다음 구간 복원, 완료와 앱 내부 복사 삭제를 한 흐름으로 검증한다. 실제 OS 프로세스 종료·재실행은 실제 기기 gate로 유지한다.
 - opt-in platform TTS smoke는 설치된 비네트워크 한국어·영어 voice, 완료 callback과 stop 취소 불변식을 실제 adapter로 검사한다. iOS Simulator의 2개 callback 테스트는 통과했지만 실제 기기·가청 출력 근거는 아니며, Android AVD의 한국어 Google TTS 서비스 오류도 숨기지 않고 검출한다.
 - Android `TextToSpeech`의 음성 데이터·network·output·service·synthesis·invalid request 숫자 오류는 app-owned code로 정규화한다. 알 수 없는 callback은 `platform_speech_error`로 축소하고, UI에는 plugin 원문 대신 복구 행동을 안내한다.
 - P0의 FR 12개와 NFR 8개를 자동 test·checker·build 또는 실제 기기 QA에 연결했다. 요구사항 행 digest, ID 누락·중복·순서와 repository-local 근거 경로를 CI 계약으로 고정한다.
@@ -43,7 +43,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `5b7e8d2` documentation integrity contracts merge 이후 현재 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `deede0d` relaunch persistence integration merge 이후 현재 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -60,10 +60,11 @@
 | TTS 오류 정규화 커밋 | `4ddd78b` `fix(tts): normalize platform speech failures` |
 | P0 요구사항 추적성 커밋 | `ed0bdbd` `test(release): enforce P0 requirement traceability` |
 | 문서 무결성 커밋 | `179e7ed` `test(docs): enforce Markdown integrity` |
+| 재실행 진행 복원 커밋 | `270fc04` `test(integration): verify progress restoration after relaunch` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability와 documentation integrity contracts를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 47개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts와 relaunch persistence integration을 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 50개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -78,7 +79,7 @@
 - `scripts/check-android-artifact-size.sh`, `scripts/check-android-release-privacy.sh`: AAB 크기 예산과 merged manifest 권한/network 회귀 차단
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 회귀 차단
 - `app/ios/ExportOptions.plist`, `app/ios/Runner.xcodeproj`: readonly match 기반 manual App Store signing 설정
-- `app/integration_test/import_and_play_test.dart`: 실제 SQLite/file adapter와 fake TTS를 잇는 iOS 통합 흐름
+- `app/integration_test/import_and_play_test.dart`: 실제 SQLite/file adapter와 fake TTS를 잇고 앱 트리 폐기·DB 재개방 뒤 다음 구간 복원을 확인하는 Android/iOS 통합 흐름
 - `app/lib/features/playback/data/flutter_tts_speech_engine.dart`, `app/test/features/playback/data/flutter_tts_speech_engine_test.dart`: plugin 설정 거부, Android network flag·미설치 voice 필터, online/locale 불일치 선검증과 Android 숫자 오류의 app-owned code 정규화 계약
 - `app/lib/core/presentation/error_messages.dart`, `app/test/core/presentation/error_messages_test.dart`: 정규화된 TTS 오류별 행동 가능한 한국어 안내와 알 수 없는 code의 안전한 폴백
 - `docs/09-requirement-traceability.md`, `scripts/test-requirement-traceability.rb`: P0 20개 항목의 자동·수동 근거, 요구사항 digest와 ID·경로 무결성 계약
@@ -105,8 +106,8 @@
 | 0. 저장소와 위험 제거 | 진행 | Flutter 프로젝트, `com.woori.markspeak`, `SpeechEngine`, 설정 거부·network/missing/mismatched voice와 platform 숫자 오류를 app-owned code로 정규화하고 저장 선택을 안전하게 폴백하는 adapter/session, opt-in platform smoke | Android/iOS 실제 기기에서 한국어·영어 재생·가청 출력과 callback 순서 확인 |
 | 1. Markdown compiler | 완료 | AST 기반 변환, 11개 fixture, 긴 한국어·Unicode·표·코드·HTML/YAML 처리, 1 MiB 이상 isolate와 성능 회귀 게이트 | 실제 문서 청취 피드백과 저사양 기기 5 MiB memory 측정으로 규칙·임계값 조정 |
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장 | 실제 OS callback 지연과 interruption 검증 |
-| 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Simulator 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
-| 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, 앱 내 개인정보/지원 고지, import-to-completion 통합 테스트, 자동 label/tap target/contrast와 200% 글자 계약 | 실제 TalkBack/VoiceOver focus·발음·rotor와 앱 TTS 충돌 검증 |
+| 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Android/iOS의 앱 트리 폐기·DB 재개방 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
+| 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, 앱 내 개인정보/지원 고지, import-to-relaunch-to-completion 통합 테스트, 자동 label/tap target/contrast와 200% 글자 계약 | 실제 TalkBack/VoiceOver focus·발음·rotor와 앱 TTS 충돌 검증 |
 | 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | OAuth scope 갱신 후 원격 CI, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
 
 ## 4. 구현된 사용자 흐름
@@ -153,7 +154,8 @@
 | 오프라인 저장 voice 계약 | network-required와 locale 불일치 저장 voice의 session 폴백, preference 1회 삭제와 안내, 설정 UI의 online voice 비활성화 통과 |
 | Flutter 접근성 계약 | 빈/채워진 목록, reader light/dark, 설정, 개인정보 화면의 label·48dp Android/44pt iOS tap target·text contrast와 200% 글자 전체 흐름 7개 통과 |
 | large-document compiler 기준값 | Dart 3.12.2에서 1 MiB 10,697 segments/584ms/최대 event-loop 지연 4.5ms, 5 MiB 53,497 segments/2.62s/10.6ms; 5초/250ms 예산 통과 |
-| `flutter test integration_test/import_and_play_test.dart -d <simulator>` | iPhone 17 Pro Simulator, iOS 26.5에서 1개 통과 |
+| import/relaunch 통합 — Android | Android 15/API 35 Google APIs arm64 AVD에서 import, 첫 구간 저장, 앱 트리 폐기·DB 재개방, 두 번째 구간 복원·완료, 내부 복사 삭제와 외부 원본 보존 1개 통과 |
+| import/relaunch 통합 — iOS | iPhone 17 Pro Simulator, iOS 26.5에서 같은 흐름 1개 통과 |
 | `flutter test integration_test/store_screenshot_test.dart -d <simulator>` | iPhone 17 Pro Simulator, iOS 26.5에서 5개 화면을 포함한 1개 통과 |
 | opt-in platform TTS smoke — iOS | iPhone 17 Pro Simulator, iOS 26.5에서 비네트워크 영어 stop과 한국어·영어 완료 callback 2개 통과. 가청 출력과 실제 기기 통과를 의미하지 않음 |
 | opt-in platform TTS smoke — Android | Android 15/API 35 Google APIs arm64 AVD에서 비네트워크 영어 stop 1개 통과, 영어 완료 뒤 한국어는 1회 재시도까지 `speech_service_unavailable`로 실패. Google TTS logcat의 두 `ERROR_SERVICE(-4)`가 app-owned code로 정규화됨을 확인하고 실제 Android 기기 검증으로 이관 |
@@ -199,7 +201,7 @@
 3. macOS 15 iOS Simulator
    - Flutter 3.44.6
    - 사용 가능한 iPhone Simulator 자동 부팅
-   - 실제 SQLite/file adapter와 fake TTS를 사용한 import/playback/delete 통합 테스트
+   - 실제 SQLite/file adapter와 fake TTS를 사용해 import, 앱 트리 폐기·DB 재개방 뒤 진행 복원, 완료와 delete를 잇는 통합 테스트
    - production 앱 구성과 합성 fixture를 사용하는 store screenshot 상태 통합 테스트
    - iOS Simulator debug 빌드
    - CoreGraphics app icon/feature graphic 생성기와 screenshot 정규화기 type-check·재생성, platform/store asset과 screenshot 계약 검사
@@ -227,6 +229,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 | `flutter_tts` Android Kotlin Gradle Plugin(KGP) 적용 | 현재 빌드는 성공하지만 향후 Flutter에서 오류로 바뀔 수 있음 | plugin의 built-in Kotlin 지원 release 추적, 대체 adapter spike 가능성 유지 |
 | `flutter_tts` iOS Swift Package Manager(SPM) 미지원 | CocoaPods 빌드는 성공하지만 향후 Flutter 경고가 오류가 될 수 있음 | plugin release 추적, iOS adapter 대안 검토 |
 | 실제 기기 TTS callback 미검증 | iOS Simulator는 stop·한국어·영어 callback을 통과했지만 가청 출력 근거가 아니며, Android AVD는 영어 stop/완료 뒤 한국어 Google TTS `ERROR_SERVICE(-4)`를 `speech_service_unavailable`로 재현함 | opt-in smoke를 Android/iOS 실제 기기에서 실행하고 가청·오프라인 결과와 이벤트 순서 기록 |
+| 실제 OS 프로세스 재실행 미검증 | 자동 통합 테스트는 앱 트리 폐기와 SQLite 연결 재개방 뒤 진행 복원을 증명하지만 OS 강제 종료·재실행과 lifecycle 차이를 모두 재현하지 않음 | Android/iOS 실제 기기에서 첫 구간 완료 뒤 프로세스를 종료하고 재실행해 다음 구간 복원 확인 |
 | interruption 미검증 | 전화, 알람, Bluetooth, 다른 오디오에서 상태가 어긋날 수 있음 | 릴리스 후보 실제 기기 QA 수행 |
 | 큰 문서 실제 기기 memory 미측정 | isolate가 UI 정지는 완화하지만 최대 5 MiB 원문과 53,000여 segment 복사로 저사양 기기 peak memory가 커질 수 있음 | Android/iOS 실제 기기에서 5 MiB import-to-first-speech, peak memory와 종료 여부 기록 |
 | 원격 CI 미실행 | 로컬 성공이 GitHub runner 성공을 보장하지 않음 | GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 로컬 `work`를 비강제 push한 뒤 세 job 확인 |
@@ -294,7 +297,7 @@ dart format --output=none --set-exit-if-changed .
 flutter analyze
 flutter test --coverage
 dart run tool/benchmark_large_document.dart --sizes-mib=1,5
-flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
+flutter test integration_test/import_and_play_test.dart -d <android-or-ios-device-id>
 flutter test integration_test/store_screenshot_test.dart -d <simulator-udid>
 flutter build appbundle --debug
 flutter build ios --simulator --debug
@@ -353,7 +356,7 @@ FLUTTER_BIN=/absolute/path/to/flutter scripts/capture-android-store-screenshots.
 현재 판정은 **출시 불가, 내부 개발 계속 가능**이다.
 
 - [x] MVP 핵심 기능 구현
-- [x] unit/widget 102개, iOS 기본 통합 2개와 platform callback smoke 2개, analyze, Android debug, iOS Simulator 로컬 통과
+- [x] unit/widget 102개, Android import/relaunch 통합 1개, iOS 기본 통합 2개와 platform callback smoke 2개, analyze, Android debug, iOS Simulator 로컬 통과
 - [x] Android release signing fail-closed 로컬 검증
 - [x] tag/build/rollout 계약과 Fastlane lane fail-closed 로컬 검증
 - [x] Play Internal/TestFlight 및 required-reviewer production workflow 구현
