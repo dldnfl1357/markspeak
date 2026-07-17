@@ -44,6 +44,7 @@ jobs:
           bash scripts/test-android-release-privacy.sh
           ruby scripts/test-app-icon-assets.rb
           ruby scripts/test-store-metadata.rb
+          ruby scripts/test-store-screenshots.rb
 
       - name: Parse fastlane configuration
         run: |
@@ -201,14 +202,21 @@ jobs:
           flutter test integration_test/import_and_play_test.dart
           -d "${{ steps.ios-simulator.outputs.device_id }}"
 
+      - name: Run store screenshot state integration test
+        run: >-
+          flutter test integration_test/store_screenshot_test.dart
+          -d "${{ steps.ios-simulator.outputs.device_id }}"
+
       - name: Build unsigned iOS Simulator app
         run: flutter build ios --simulator --debug
 
       - name: Verify deterministic app icon source and assets
         run: |
           swiftc -typecheck ../scripts/generate-app-icons.swift
+          swiftc -typecheck ../scripts/normalize-store-screenshots.swift
           swift ../scripts/generate-app-icons.swift --output-root ..
           ruby ../scripts/test-app-icon-assets.rb
+          ruby ../scripts/test-store-screenshots.rb
 
       - name: Verify iOS privacy manifests
         run: |

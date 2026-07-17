@@ -262,9 +262,9 @@ end
 
 현재 구현은 `.github/workflows/ci.yml`이다. Pull request와 `work`/`main` push에서 Flutter 3.44.6, Java 17, Ruby 3.3.12를 고정하고 다음 세 job을 병렬로 실행한다.
 
-- Ubuntu 24.04 release configuration: lockfile fastlane parse, release input/fail-closed, artifact 예산, Android privacy, app icon, store metadata 계약 테스트
+- Ubuntu 24.04 release configuration: lockfile fastlane parse, release input/fail-closed, artifact 예산, Android privacy, app icon, store metadata·screenshot 계약 테스트
 - Ubuntu 24.04: format, analyze, test coverage, signing fail-closed 검사, debug AAB, 일회용 키로 release AAB 크기와 merged manifest 권한 회귀 검사
-- macOS 15: 실제 SQLite/file adapter와 fake TTS를 사용한 iOS Simulator 통합 테스트, unsigned debug build, app icon 생성기 typecheck, embedded privacy manifest 검사
+- macOS 15: 실제 SQLite/file adapter와 fake TTS를 사용한 iOS Simulator 통합 테스트, 합성 store screenshot 상태 테스트, unsigned debug build, app icon/screenshot Swift 도구 typecheck, embedded privacy manifest 검사
 
 workflow 권한은 `contents: read`뿐이며 checkout credential을 남기지 않는다. 같은 PR의 이전 실행은 취소한다. 외부 action은 검증한 release의 전체 commit SHA로 고정한다.
 
@@ -310,7 +310,7 @@ jobs:
       - run: flutter build appbundle --debug
 ```
 
-실제 workflow는 위 앱 품질 단계 뒤에 `$RUNNER_TEMP`의 일회용 JKS로 release AAB를 만들고 `scripts/check-android-artifact-size.sh`를 실행한다. 공통 측정기는 `scripts/check-artifact-size.sh`이고 Android wrapper가 기준선과 허용 증가량의 단일 소스다. 이 키와 artifact는 크기 회귀 확인 전용이며 store upload에 사용하지 않고, keystore는 build step 종료 trap에서 제거한다. 생성된 Android merged manifest는 앱 전용 signature permission 외의 권한, 간접 network security config와 cleartext traffic을 거부한다. macOS job은 Debug 도구의 정확한 local-network 문구만 별도 허용하고 embedded privacy manifest의 tracking, collected data, tracking domain이 모두 비어 있는지 확인한다. beta archive는 Debug 예외 없이 다시 검사한다. release configuration job은 `store/metadata.json` 필드 길이와 개인정보/지원 페이지 및 앱 내 고지의 일치도 함께 검사한다.
+실제 workflow는 위 앱 품질 단계 뒤에 `$RUNNER_TEMP`의 일회용 JKS로 release AAB를 만들고 `scripts/check-android-artifact-size.sh`를 실행한다. 공통 측정기는 `scripts/check-artifact-size.sh`이고 Android wrapper가 기준선과 허용 증가량의 단일 소스다. 이 키와 artifact는 크기 회귀 확인 전용이며 store upload에 사용하지 않고, keystore는 build step 종료 trap에서 제거한다. 생성된 Android merged manifest는 앱 전용 signature permission 외의 권한, 간접 network security config와 cleartext traffic을 거부한다. macOS job은 Debug 도구의 정확한 local-network 문구만 별도 허용하고 embedded privacy manifest의 tracking, collected data, tracking domain이 모두 비어 있는지 확인한다. beta archive는 Debug 예외 없이 다시 검사한다. release configuration job은 `store/metadata.json` 필드 길이와 개인정보/지원 페이지 및 앱 내 고지의 일치, screenshot manifest의 합성 fixture 정책·alt text·해상도·alpha·fail-closed 준비 상태를 함께 검사한다.
 
 위 SHA는 주석의 release tag를 검증한 시점의 값이다. Dependabot이나 정기 점검으로 새 release를 검토하되 tag 문자열만으로 바꾸지 않는다.
 

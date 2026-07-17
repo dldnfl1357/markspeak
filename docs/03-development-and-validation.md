@@ -49,6 +49,7 @@ CI는 추가로 iOS Simulator 통합 테스트와 build, Android release signing
 
 ```bash
 flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
+flutter test integration_test/store_screenshot_test.dart -d <simulator-udid>
 flutter build ios --simulator --debug
 cd ..
 bash scripts/check-android-release-signing.sh
@@ -119,6 +120,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 | repository unit | fake filesystem/DB를 사용한 import, delete, progress | 모든 PR |
 | widget | 문서 목록, reader, player control, 오류/빈 상태, 접근성 | 모든 PR |
 | integration | 외부 파일 가져오기 → 내부 복사/SQLite → 화면 표시 → fake engine 재생/완료 저장 → 내부 복사 삭제 | 모든 PR의 iOS Simulator |
+| screenshot integration | 합성 fixture로 빈 목록 → 문서 목록 → reader → 설정 → 개인정보 화면 재현과 PNG capture | 모든 PR의 iOS Simulator, RC 자산 생성 시 host driver |
 | 실제 기기 | OS TTS, 파일 선택기, lifecycle, interruption, 장시간 재생 | 릴리스 후보 |
 
 ### 5.1 Markdown compiler 필수 fixture
@@ -257,7 +259,8 @@ flutter build appbundle --debug
 - 사용자 동작이나 설계가 바뀌면 docs도 갱신
 - plugin 변경이면 Android/iOS 최소 1회 빌드
 - integration 흐름 변경이면 iOS Simulator에서 `integration_test/import_and_play_test.dart` 통과
-- release 설정 변경이면 `bash scripts/check-android-release-signing.sh`, `bash scripts/test-release-contract.sh`, `bash scripts/test-artifact-size.sh`, `bash scripts/test-android-release-privacy.sh`, `ruby scripts/test-store-metadata.rb`, `bundle exec fastlane lanes`, `bash scripts/test-fastlane-contract.sh` 통과. release AAB를 만들었으면 `bash scripts/check-android-artifact-size.sh <aab>`도 통과
+- screenshot 흐름이나 자산 변경이면 iOS Simulator에서 `integration_test/store_screenshot_test.dart`, `ruby scripts/test-store-screenshots.rb`를 통과하고 모든 candidate를 육안 확인
+- release 설정 변경이면 `bash scripts/check-android-release-signing.sh`, `bash scripts/test-release-contract.sh`, `bash scripts/test-artifact-size.sh`, `bash scripts/test-android-release-privacy.sh`, `ruby scripts/test-store-metadata.rb`, `ruby scripts/test-store-screenshots.rb`, `bundle exec fastlane lanes`, `bash scripts/test-fastlane-contract.sh` 통과. release AAB를 만들었으면 `bash scripts/check-android-artifact-size.sh <aab>`도 통과
 - app icon 변경이면 `swiftc -typecheck scripts/generate-app-icons.swift`, `ruby scripts/test-app-icon-assets.rb`, Android와 iOS build를 통과하고 20px/원형/adaptive mask preview를 육안 확인
 - iOS build/privacy 변경이면 macOS에서 `bash scripts/test-ios-app-privacy.sh`와 생성된 `Runner.app`에 대한 `bash scripts/check-ios-app-privacy.sh <app-bundle>` 통과
 - store 문구나 개인정보 동작 변경이면 앱 내 안내 test, 공개 HTML, `store/metadata.json`을 함께 갱신하고 제출 전 실제 binary/SDK 기준으로 설문을 다시 검토

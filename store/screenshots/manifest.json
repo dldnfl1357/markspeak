@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "ready_for_submission": false,
+  "fixture_policy": "synthetic-only",
+  "capture_test": "app/integration_test/store_screenshot_test.dart",
+  "platforms": {
+    "ios": {
+      "device_profile": "iPhone 17 Pro Max, 6.9-inch portrait",
+      "capture_context": "Flutter 3.44.6, iOS 26.5 Simulator, debug synthetic fixture",
+      "captures": [
+        {
+          "id": "01-empty-library",
+          "file": "ios-6.9/01-empty-library.png",
+          "status": "candidate",
+          "sha256": "cf67cb8302d60d8d25739f1a66aa369a253ff8c338db74236eb30992864e5b58",
+          "alt_text_ko": "빈 문서 목록에서 Markdown 파일 가져오기 버튼과 기기 내 보관 안내를 보여주는 MarkSpeak 화면"
+        },
+        {
+          "id": "02-document-library",
+          "file": "ios-6.9/02-document-library.png",
+          "status": "candidate",
+          "sha256": "043db254e98362408c7deb00cd806f6c546ccc7570dfd7af97f7454814fac87f",
+          "alt_text_ko": "합성 Markdown 문서 세 개와 이어 듣기 상태, 파일 가져오기 버튼을 보여주는 문서 목록"
+        },
+        {
+          "id": "03-markdown-reader",
+          "file": "ios-6.9/03-markdown-reader.png",
+          "status": "candidate",
+          "sha256": "b1acedaa4b179c68b976380463db5d596e6111ad4c22da8e4c2662266a8fa84d",
+          "alt_text_ko": "제목과 목록을 표시한 Markdown reader 및 현재 구간과 재생 제어를 보여주는 화면"
+        },
+        {
+          "id": "04-reading-settings",
+          "file": "ios-6.9/04-reading-settings.png",
+          "status": "candidate",
+          "sha256": "926381bdaf321c50568d0b7d0a5419675cce38ed8a5da78a449d9ae63973ef9a",
+          "alt_text_ko": "오프라인 음성, 읽기 속도, 음높이와 코드 블록 정책을 선택하는 읽기 설정 화면"
+        },
+        {
+          "id": "05-privacy-and-support",
+          "file": "ios-6.9/05-privacy-and-support.png",
+          "status": "candidate",
+          "sha256": "e7b6c1edc67ed0d7493987885eb49469e0e2ae31989510f9ea11acbfde6f541d",
+          "alt_text_ko": "계정과 자체 서버 없이 문서를 기기에 보관하는 방식을 설명하는 개인정보 및 지원 화면"
+        }
+      ]
+    },
+    "android": {
+      "device_profile": "Android phone emulator, 1080x1920 portrait",
+      "capture_context": "pending Android runtime and release candidate",
+      "captures": [
+        {
+          "id": "01-empty-library",
+          "file": "android-phone/01-empty-library.png",
+          "status": "pending",
+          "alt_text_ko": "빈 문서 목록에서 Markdown 파일 가져오기 버튼과 기기 내 보관 안내를 보여주는 MarkSpeak 화면"
+        },
+        {
+          "id": "02-document-library",
+          "file": "android-phone/02-document-library.png",
+          "status": "pending",
+          "alt_text_ko": "합성 Markdown 문서 세 개와 이어 듣기 상태, 파일 가져오기 버튼을 보여주는 문서 목록"
+        },
+        {
+          "id": "03-markdown-reader",
+          "file": "android-phone/03-markdown-reader.png",
+          "status": "pending",
+          "alt_text_ko": "제목과 목록을 표시한 Markdown reader 및 현재 구간과 재생 제어를 보여주는 화면"
+        },
+        {
+          "id": "04-reading-settings",
+          "file": "android-phone/04-reading-settings.png",
+          "status": "pending",
+          "alt_text_ko": "오프라인 음성, 읽기 속도, 음높이와 코드 블록 정책을 선택하는 읽기 설정 화면"
+        },
+        {
+          "id": "05-privacy-and-support",
+          "file": "android-phone/05-privacy-and-support.png",
+          "status": "pending",
+          "alt_text_ko": "계정과 자체 서버 없이 문서를 기기에 보관하는 방식을 설명하는 개인정보 및 지원 화면"
+        }
+      ]
+    }
+  }
+}
