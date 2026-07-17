@@ -1,5 +1,7 @@
 enum PlaybackStatus { idle, loading, ready, playing, paused, completed, error }
 
+enum PlaybackLifecycle { foreground, inactive, background, detached }
+
 final class PlaybackState {
   const PlaybackState({
     required this.status,

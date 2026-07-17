@@ -209,7 +209,7 @@ stateDiagram-v2
 - 새 문서를 열 때 기존 엔진을 먼저 stop하고 queue를 교체한다.
 - `PlaybackState.isPrepared`는 기존 발화를 성공적으로 stop하고 현재 설정을 적용해 새 발화를 안전하게 시작할 수 있음을 뜻한다. 설정 또는 stop 실패 시 `false`로 내려 재생·이전·다음 제어를 막고, 새 `open()`이 stop과 설정을 모두 성공한 뒤에만 다시 `true`로 올린다. 발화 자체나 진행 저장 실패는 이미 terminal callback을 받은 뒤이므로 재시도할 수 있게 `true`를 유지한다.
 - 진행 위치는 세그먼트 완료 시 즉시 저장한다. progress callback이 안정적일 때만 세그먼트 내부 offset을 추가 저장한다.
-- 앱 lifecycle 변화는 상태 머신 이벤트로 전달한다.
+- presentation의 Flutter lifecycle observer는 `inactive`, `hidden`/`paused`, `detached`를 app-owned `PlaybackLifecycle`로 변환해 상태 머신의 직렬 queue에 전달한다. 포그라운드를 벗어나면 현재 발화를 한 번만 pause하고, `resumed`에서는 사용자의 명시적 입력 없이 자동 재생하지 않는다.
 - session과 adapter의 dispose는 플랫폼 stop/cleanup이 실패해도 app-owned event/state stream을 반드시 닫는다.
 
 ## 5. 데이터 흐름

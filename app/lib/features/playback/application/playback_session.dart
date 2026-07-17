@@ -158,6 +158,19 @@ final class PlaybackSession {
 
   Future<void> pause() => _executor.run(() async {
     _ensureActive();
+    await _pauseIfPlaying();
+  });
+
+  Future<void> handleLifecycle(PlaybackLifecycle lifecycle) =>
+      _executor.run(() async {
+        _ensureActive();
+        if (lifecycle == PlaybackLifecycle.foreground) {
+          return;
+        }
+        await _pauseIfPlaying();
+      });
+
+  Future<void> _pauseIfPlaying() async {
     if (_state.status != PlaybackStatus.playing || _activeUtterance == null) {
       return;
     }
@@ -180,7 +193,7 @@ final class PlaybackSession {
     }
 
     _setState(status: PlaybackStatus.paused, segmentOffset: _resumeOffset);
-  });
+  }
 
   Future<void> resume() => _executor.run(() async {
     _ensureActive();

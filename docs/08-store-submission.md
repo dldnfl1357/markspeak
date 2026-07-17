@@ -95,7 +95,7 @@ App Store Connect의 현재 초안은 “No, we do not collect data from this ap
 - 앱 전용 복사본을 만들고 외부 원본은 수정/삭제하지 않는다.
 - 계정, 광고, 분석 SDK, developer server, cloud TTS가 없다.
 - 재생 위치는 기기에 저장한다.
-- background/lock-screen 연속 재생은 보장하지 않는다.
+- 앱이 비활성화되거나 background로 이동하면 일시정지하며, background/lock-screen 연속 재생은 보장하지 않는다.
 - document sync와 source 자동 갱신은 제공하지 않는다.
 
 `scripts/test-store-metadata.rb`는 식별자와 필드 길이뿐 아니라 외부 원본 보존 및 foreground-only 문구가 빠지면 실패한다.

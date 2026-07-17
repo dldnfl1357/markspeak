@@ -89,6 +89,7 @@
 결정:
 
 - MVP는 포그라운드 동작을 보장한다.
+- 앱이 `inactive`, background 또는 detached 상태가 되면 현재 발화를 일시정지하고, foreground 복귀 뒤에는 사용자가 직접 재개한다.
 - 잠금 화면/백그라운드 연속 재생을 스토어 설명에 넣지 않는다.
 - `SpeechEngine` 계약으로 native background engine 교체 지점을 남긴다.
 
