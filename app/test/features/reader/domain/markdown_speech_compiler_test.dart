@@ -174,6 +174,79 @@ void main() {
     expect(await compileFixture('empty.md'), isEmpty);
   });
 
+  test('uses UTF-8 byte size to route threshold documents', () async {
+    var backgroundCalls = 0;
+    late String receivedMarkdown;
+    late SpeechCompilationOptions receivedOptions;
+    final thresholdCompiler = AstMarkdownSpeechCompiler(
+      backgroundThresholdBytes: 6,
+      backgroundRunner: (markdown, options) async {
+        backgroundCalls++;
+        receivedMarkdown = markdown;
+        receivedOptions = options;
+        return const [];
+      },
+    );
+    const options = SpeechCompilationOptions(readOrderedListNumbers: false);
+
+    await thresholdCompiler.compile('가나', options);
+
+    expect(backgroundCalls, 1);
+    expect(receivedMarkdown, '가나');
+    expect(receivedOptions, same(options));
+  });
+
+  test('keeps documents below the threshold on the caller isolate', () async {
+    var backgroundCalls = 0;
+    final thresholdCompiler = AstMarkdownSpeechCompiler(
+      backgroundThresholdBytes: 7,
+      backgroundRunner: (markdown, options) async {
+        backgroundCalls++;
+        return const [];
+      },
+    );
+
+    final segments = await thresholdCompiler.compile(
+      '가나',
+      const SpeechCompilationOptions(),
+    );
+
+    expect(backgroundCalls, 0);
+    expect(segments.single.text, '가나');
+  });
+
+  test('background isolate preserves synchronous compiler results', () async {
+    final markdown = await File(
+      'test/fixtures/headings-and-lists.md',
+    ).readAsString();
+    const backgroundCompiler = AstMarkdownSpeechCompiler(
+      backgroundThresholdBytes: 1,
+    );
+    const callerCompiler = AstMarkdownSpeechCompiler(
+      backgroundThresholdBytes: 1024 * 1024,
+    );
+
+    final background = await backgroundCompiler.compile(
+      markdown,
+      const SpeechCompilationOptions(),
+    );
+    final caller = await callerCompiler.compile(
+      markdown,
+      const SpeechCompilationOptions(),
+    );
+
+    expect(background.length, caller.length);
+    for (var index = 0; index < caller.length; index++) {
+      expect(background[index].id, caller[index].id);
+      expect(background[index].kind, caller[index].kind);
+      expect(background[index].text, caller[index].text);
+      expect(background[index].sourceStart, caller[index].sourceStart);
+      expect(background[index].sourceEnd, caller[index].sourceEnd);
+      expect(background[index].ordinal, caller[index].ordinal);
+      expect(background[index].pauseAfterMs, caller[index].pauseAfterMs);
+    }
+  });
+
   test('large fixture preserves invariants and deterministic IDs', () async {
     final markdown = await File('test/fixtures/large.md').readAsString();
     const options = SpeechCompilationOptions(maxSegmentCharacters: 72);

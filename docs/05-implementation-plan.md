@@ -38,6 +38,7 @@
 - 문장/최대 길이 chunking
 - `SpeechSegment` source range와 안정 ID
 - fixture 기반 unit test
+- UTF-8 1 MiB 이상 AST 컴파일의 isolate 분리와 1/5 MiB 성능 회귀 측정
 
 완료 조건:
 
@@ -45,6 +46,7 @@
 - Markdown 제어 기호와 전체 URL을 기본적으로 읽지 않음
 - 빈/긴/유니코드 문서에서 exception 없음
 - 모든 segment가 제한 길이 이내이고 빈 문자열이 아님
+- 큰 문서의 isolate/호출 isolate 결과가 같고 1 MiB CI 응답성 예산을 통과
 
 ## Milestone 2. Playback state machine
 

@@ -164,6 +164,8 @@ abstract interface class MarkdownSpeechCompiler {
 
 AST 노드를 먼저 의미 블록으로 변환하고, 너무 긴 블록만 문장 경계로 나눈다. 마침표가 없는 긴 한국어 문장도 안전하게 나눌 수 있도록 최대 문자 수를 둔다. 플랫폼 TTS 제한값에 의존하지 말고 앱의 보수적인 기본값을 사용한다.
 
+`AstMarkdownSpeechCompiler`는 입력의 정확한 UTF-8 크기가 1 MiB 이상이면 AST 파싱, SHA-256과 세그먼트 생성을 `Isolate.run`으로 분리한다. 그보다 작은 문서는 isolate 시작·결과 복사 비용을 피하도록 호출 isolate에서 처리한다. 두 경로는 같은 순수 동기 컴파일 함수를 사용해야 하며 segment ID, 순서, source range와 오류 의미가 달라지면 안 된다. isolate 경계는 plugin/OS 호출을 포함하지 않고 `String`, immutable options와 immutable segment만 전달한다.
+
 ### 4.3 PlaybackSession
 
 단일 재생 상태 머신의 소유자다. 화면 widget이 queue index를 직접 바꾸지 않는다.
