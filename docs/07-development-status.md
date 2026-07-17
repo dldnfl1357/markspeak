@@ -12,9 +12,10 @@
 - Markdown compiler, playback state machine, 문서 저장소, reader UI를 unit/widget 테스트 78개로 검증했다.
 - iOS Simulator 통합 테스트 1개가 외부 원본 파일 import, 앱 내부 복사와 SQLite, AST 발화, fake TTS 완료, 진행 저장, 앱 내부 복사 삭제를 한 흐름으로 검증한다.
 - Android debug AAB와 iOS Simulator 앱은 로컬에서 빌드된다.
-- PR CI와 Android release signing의 fail-closed 경로, 즉 설정 누락 시 안전하게 실패하는 경로는 로컬 `work`에 병합하고 검증했다.
+- PR CI, Android release signing의 fail-closed 경로, 잠긴 Fastlane, stable tag 기반 Play Internal/TestFlight workflow와 승인형 production 승격 workflow를 로컬 `work`에 병합하고 검증했다.
 - workflow 파일을 push하려면 현재 GitHub OAuth 자격 증명에 `workflow` scope가 필요하다. scope가 없어 원격 push가 거부됐으므로 GitHub Actions 실행 성공은 아직 증명되지 않았다.
-- Android/iOS 실제 기기 TTS, TalkBack/VoiceOver, 30분 연속 재생, 스토어 서명과 beta 업로드는 남아 있다.
+- GitHub의 `production` environment와 store credential은 아직 없으므로 모든 실제 업로드는 의도대로 대기 상태다.
+- Android/iOS 실제 기기 TTS, TalkBack/VoiceOver, 30분 연속 재생, 실제 store key 서명과 beta 업로드는 남아 있다.
 
 상태 표기:
 
@@ -30,20 +31,26 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `865588b` release CI merge까지 반영 |
+| 로컬 통합 브랜치 | `work` — `7b02e36` release merge 이후 현재 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
-| 현재 로컬 브랜치 | `feature/integration-tests` |
+| release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
+| 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI 변경은 로컬 `work`에 병합했지만 `.github/workflows/ci.yml`을 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 현재 통합 테스트 변경은 최신 로컬 `work`에서 분기했다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 8개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
-- `.github/workflows/ci.yml`: PR 및 `work`/`main` push 품질 게이트와 iOS Simulator 통합 테스트
+- `.github/workflows/ci.yml`: release 설정 계약, 앱 품질, iOS Simulator 통합 테스트를 분리한 PR 및 `work`/`main` push 게이트
+- `.github/workflows/release-beta.yml`: `main`의 stable SemVer tag만 Play Internal과 TestFlight로 보내는 beta workflow
+- `.github/workflows/promote-production.yml`: required reviewer, QA 확인, 정확한 store build 번호를 요구하는 수동 승격 workflow
+- `Gemfile`, `Gemfile.lock`, `fastlane/`: Fastlane 2.237.0과 전이 gem checksum, fail-closed store lane
+- `scripts/release-contract.sh`, `scripts/test-release-contract.sh`, `scripts/test-fastlane-contract.sh`: tag/build/rollout 입력과 lane 사전조건 계약
 - `app/android/app/build.gradle.kts`: Android upload signing과 누락 차단
 - `app/android/key.properties.example`: 로컬 서명 설정 예시
 - `scripts/check-android-release-signing.sh`: 서명 재료 누락 시 release 차단 검증
+- `app/ios/ExportOptions.plist`, `app/ios/Runner.xcodeproj`: readonly match 기반 manual App Store signing 설정
 - `app/integration_test/import_and_play_test.dart`: 실제 SQLite/file adapter와 fake TTS를 잇는 iOS 통합 흐름
 - `.gitignore`: keystore, Apple key, provisioning profile 차단
 - `README.md`, `app/README.md`, `docs/03`부터 `docs/05`: 현재 릴리스 경로 반영
@@ -58,7 +65,7 @@
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장 | 실제 OS callback 지연과 interruption 검증 |
 | 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Simulator 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, import-to-completion 통합 테스트 | TalkBack/VoiceOver, 큰 글자, 실제 TTS와 화면 리더 충돌 검증 |
-| 5. 출시 안정화 | 진행 | 로컬 PR CI 정의, 액션 SHA 고정, iOS 통합 job, Android signing fail-closed, 비밀 파일 ignore | OAuth scope 갱신 후 원격 CI, 실제 upload key, iOS signing, Internal/TestFlight 자동 업로드, 스토어 자산·정책 |
+| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing 계약 | OAuth scope 갱신 후 원격 CI, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드, 스토어 자산·정책 |
 
 ## 4. 구현된 사용자 흐름
 
@@ -98,29 +105,40 @@
 | `flutter build appbundle --debug` | `app-debug.aab` 생성 성공 |
 | `flutter build ios --simulator --debug` | `Runner.app` 생성 성공 |
 | GitHub Actions lint | actionlint 1.7.12 통과 |
+| release 입력 계약 | stable SemVer, build 번호, rollout, 명시 확인 성공/실패 경우 통과 |
+| Fastlane 설정 | Fastlane 2.237.0 lane parse와 credential/artifact fail-closed 테스트 통과 |
 | release signing 누락 경로 | `check-android-release-signing.sh`가 release 빌드를 의도대로 거부 |
-| release signing 정상 경로 | 일회용 Java KeyStore(JKS)로 Gradle `signReleaseBundle`과 `bundleRelease` 성공 |
+| release signing 정상 경로 | 일회용 JKS로 52,133,909-byte release AAB 생성 및 `jarsigner` 검증 성공 |
+| iOS release 설정 | test team ID로 Apple Distribution, manual signing, 고정 bundle/profile build setting 확인 |
+| release 문서/정적 검사 | Markdown 링크·code fence, shell/Ruby/plist 문법, action SHA 고정 통과 |
 | 민감 파일 검사 | keystore, `.p8`, `.p12`, provisioning profile 추적 없음 |
 
 일회용 JKS와 그 키로 서명한 release AAB는 검증 직후 삭제했다. 실제 Play upload key로 빌드한 결과가 아니므로 스토어 제출 성공을 의미하지 않는다.
 
-## 6. CI와 서명 상태
+## 6. CI, beta와 production 상태
 
-현재 `.github/workflows/ci.yml`은 다음 두 job을 정의한다.
+현재 `.github/workflows/ci.yml`은 다음 세 job을 정의한다.
 
-1. Ubuntu 24.04
+1. Ubuntu 24.04 release configuration
+   - Ruby 3.3.12, Fastlane 2.237.0 lockfile
+   - release 입력 계약과 Fastlane lane/fail-closed 테스트
+2. Ubuntu 24.04 app quality
    - Flutter 3.44.6, Java 17
    - lockfile 기반 의존성 설치
    - format, analyze, test coverage
    - Android signing fail-closed 검사
    - Android debug AAB 빌드
-2. macOS 15
+3. macOS 15 iOS Simulator
    - Flutter 3.44.6
    - 사용 가능한 iPhone Simulator 자동 부팅
    - 실제 SQLite/file adapter와 fake TTS를 사용한 import/playback/delete 통합 테스트
    - iOS Simulator debug 빌드
 
-workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. 다만 workflow를 쓰는 GitHub OAuth scope가 현재 로컬 자격 증명에 없어 push가 거부됐으므로 GitHub-hosted runner 결과는 대기 상태다. 이는 workflow 실행 권한 설정과 별개인 Git push 자격 증명 문제다.
+CI workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. 다만 workflow를 쓰는 GitHub OAuth scope가 현재 로컬 자격 증명에 없어 push가 거부됐으므로 GitHub-hosted runner 결과는 대기 상태다. 이는 workflow 실행 권한 설정과 별개인 Git push 자격 증명 문제다.
+
+`release-beta.yml`은 넓은 tag glob을 trigger로 사용하되 script에서 stable SemVer를 엄격히 재검증하고 tag commit이 `main`에 포함됐을 때만 진행한다. 모든 품질 게이트 뒤에 동일한 build 번호로 signed AAB/IPA를 만들고 Play Internal과 TestFlight까지만 업로드한다. Fastlane과 store secret은 필요한 step에만 노출한다.
+
+`promote-production.yml`은 수동 입력의 tag, Android version code, iOS build number, rollout, QA boolean, `PROMOTE <tag>` 문자열을 모두 검증한다. workflow commit과 release tag가 `main`에 포함돼야 하며, GitHub API로 `production` environment의 required reviewer rule을 확인한 뒤 두 store job이 환경 승인을 기다린다. Android는 지정 Internal build 하나만 단계적으로 승격하고, iOS는 지정 TestFlight build를 심사에 제출하되 자동 공개하지 않는다. 현재 원격 조회 결과 `production` environment는 404이므로 실제 승격은 시작할 수 없다.
 
 Android release 빌드는 다음 두 경로를 지원한다.
 
@@ -128,6 +146,8 @@ Android release 빌드는 다음 두 경로를 지원한다.
 - CI: `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
 
 네 값과 실제 keystore 파일이 모두 확인될 때만 release signing config를 만든다. 하나라도 없으면 release task를 실패시키고 debug key로 폴백하지 않는다.
+
+iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match AppStore com.woori.markspeak` profile을 요구한다. `match`는 readonly이고 `ExportOptions.plist`는 manual `app-store-connect` export를 사용한다. 실제 certificate/profile/API key가 없으므로 signed IPA와 TestFlight upload는 아직 검증하지 않았다.
 
 ## 7. 알려진 위험과 경고
 
@@ -138,7 +158,8 @@ Android release 빌드는 다음 두 경로를 지원한다.
 | 실제 TTS callback 미검증 | stop 뒤 늦은 callback, range progress, locale 필드가 기기별로 다를 수 있음 | Android/iOS 실제 기기에서 이벤트 순서 기록 |
 | interruption 미검증 | 전화, 알람, Bluetooth, 다른 오디오에서 상태가 어긋날 수 있음 | 릴리스 후보 실제 기기 QA 수행 |
 | 큰 문서 성능 미측정 | 1 MiB 이상 문서에서 parsing이 UI를 막을 가능성 | cold start, import, 첫 발화 시간과 isolate 필요성 측정 |
-| 원격 CI 미실행 | 로컬 성공이 GitHub runner 성공을 보장하지 않음 | GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 로컬 `work`를 비강제 push한 뒤 두 job 확인 |
+| 원격 CI 미실행 | 로컬 성공이 GitHub runner 성공을 보장하지 않음 | GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 로컬 `work`를 비강제 push한 뒤 세 job 확인 |
+| `production` environment 없음 | required reviewer gate가 없어 production workflow가 의도적으로 실패함 | 원격 CI 확인 후 environment와 reviewer를 계정 소유자가 설정 |
 | store signing 미구성 | Internal/TestFlight 설치본을 만들 수 없음 | 계정 소유자가 키, 인증서, profile, API 자격 증명 준비 |
 
 완전한 백그라운드 재생은 MVP 보장 범위가 아니다. 실제 기기 검증 전에는 스토어 설명에 화면 잠금이나 백그라운드 연속 재생을 포함하지 않는다.
@@ -148,11 +169,10 @@ Android release 빌드는 다음 두 경로를 지원한다.
 ### 저장소에서 이어서 개발할 작업
 
 1. GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 누적 로컬 커밋을 `work`에 비강제 push한다.
-2. GitHub Actions의 Ubuntu와 macOS job을 실제 원격 runner에서 통과시킨다.
-3. `Gemfile`, 고정된 fastlane, tag 기반 `release-beta.yml`을 구현한다.
-4. Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
-5. `production` GitHub Environment 승인 없이는 승격할 수 없도록 별도 workflow를 만든다.
-6. release artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
+2. GitHub Actions의 release configuration, app quality, iOS Simulator job을 실제 원격 runner에서 통과시킨다.
+3. 개인정보처리방침/지원 페이지와 store listing용 문구·자산을 준비한다.
+4. 계정 설정 후 Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
+5. 실제 store artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
 
 ### 계정 소유자가 준비할 작업
 
@@ -169,10 +189,10 @@ Android release 빌드는 다음 두 경로를 지원한다.
 
 1. GitHub OAuth `workflow` scope를 승인하고 로컬 `work`의 누적 merge를 원격에 반영해 CI 결과를 확인한다.
 2. CI 문제를 모두 닫은 뒤 Android/iOS 실제 기기 스모크 테스트를 수행한다.
-3. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
-4. 스토어 계정과 signing 준비가 끝나면 tag 기반 beta workflow를 연결한다.
-5. Internal/TestFlight 설치본으로 30분 재생, 오프라인, 큰 글자, 화면 리더 QA를 수행한다.
-6. QA 통과 뒤에만 production 승인과 단계적 출시를 준비한다.
+3. 계정 소유자가 store credential과 required reviewer가 있는 `production` environment를 설정한다.
+4. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
+5. signing 준비가 끝나면 stable tag로 첫 Internal/TestFlight beta를 만든다.
+6. 설치본으로 30분 재생, 오프라인, 큰 글자, 화면 리더 QA를 수행한 뒤에만 production 승격을 요청한다.
 
 ## 10. 작업 재개 명령
 
@@ -202,6 +222,10 @@ flutter build ios --simulator --debug
 ```bash
 cd ..
 bash scripts/check-android-release-signing.sh
+bash scripts/test-release-contract.sh
+bundle install
+bundle exec fastlane lanes
+bash scripts/test-fastlane-contract.sh
 ```
 
 ## 11. 출시 가능 판정
@@ -211,6 +235,8 @@ bash scripts/check-android-release-signing.sh
 - [x] MVP 핵심 기능 구현
 - [x] unit/widget 78개, iOS 통합 1개, analyze, Android debug, iOS Simulator 로컬 통과
 - [x] Android release signing fail-closed 로컬 검증
+- [x] tag/build/rollout 계약과 Fastlane lane fail-closed 로컬 검증
+- [x] Play Internal/TestFlight 및 required-reviewer production workflow 구현
 - [ ] 원격 PR CI 통과
 - [ ] Android/iOS 실제 기기 TTS 통과
 - [ ] TalkBack/VoiceOver 핵심 흐름 통과
