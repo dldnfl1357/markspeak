@@ -73,6 +73,7 @@
 - authoritative document metadata가 storage layout 계약을 위반하면 자동 삭제·격리하지 않고 명시적으로 실패해 내부 복사본을 보존한다.
 - document/progress write model도 같은 storage layout 계약을 SQLite mutation 전에 검증한다.
 - 앱 지원 디렉터리 아래의 읽기·쓰기·삭제·복구 경로에서 symbolic link 구성요소를 거부한다.
+- 같은 hash 문서를 다시 가져올 때 내부 복사본이 유실됐으면 검증된 새 입력으로 기존 앱 소유 경로를 atomic 복원한 뒤에만 중복 성공과 최근 열람 갱신을 완료한다.
 - 삭제는 파일 staging 뒤 metadata 제거를 논리적 commit point로 삼고, 이후 물리 정리 실패는 다음 시작에서 재시도한다.
 
 이유:
@@ -82,6 +83,7 @@
 - atomic file copy와 metadata insert 사이의 프로세스 종료에도 앱 내부 orphan이 영구 누적되지 않게 한다.
 - 손상 metadata를 정상 문서처럼 사용하거나 정상 내부 파일을 orphan으로 오판해 지우는 일을 막는다.
 - 손상되거나 비정상적으로 조작된 앱 내부 경로가 외부 파일을 가리켜도 원본을 읽거나 변경하지 않는다.
+- metadata만 남고 내부 복사본이 유실된 문서를 사용자가 다시 가져왔을 때 깨진 기존 항목을 반복해서 열지 않고, 이미 검증한 입력을 복구 재료로 사용한다.
 - metadata가 이미 사라진 삭제를 오류로 보고해 화면에 유령 문서를 남기지 않으면서, crash와 정리 실패를 같은 durable staging 복구 경로로 처리한다.
 
 비용:

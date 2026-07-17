@@ -126,6 +126,9 @@ final class LocalDocumentRepository implements DocumentRepository {
         contentHash,
       );
       if (existing != null) {
+        if (!await _fileStore.exists(existing.localPath)) {
+          await _fileStore.writeAtomically(existing.localPath, bytes);
+        }
         final openedAt = _now();
         await _metadataStore.updateLastOpenedAt(existing.id, openedAt);
         return ImportedDocument(
