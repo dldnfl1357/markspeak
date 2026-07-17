@@ -1,12 +1,26 @@
 # 07. 개발 진행 현황
 
-> 기준일: 2026-07-17 (Asia/Seoul)
+> 기준일: 2026-07-18 (Asia/Seoul)
 >
 > 전체 상태: MVP 기능 코드는 구현됐고, 출시 안정화와 실제 기기 검증은 진행 중이다.
 
 이 문서는 현재 구현과 검증 근거를 기록하는 시점형 스냅샷이다. 제품 목표와 완료 조건은 [제품 요구사항](01-requirements.md), [아키텍처](02-architecture.md), [개발 및 검증](03-development-and-validation.md), [릴리스 자동화](04-release-automation.md), [구현 계획](05-implementation-plan.md), [리스크 및 결정](06-risks-and-decisions.md)을 기준으로 한다.
 
 ## 1. 요약
+
+### 2026-07-18 체크포인트
+
+| 항목 | 현재 상태 |
+| --- | --- |
+| 최근 완료 구현 | `3e6a8c6`에서 앱 내부 문서 복사본의 존재·크기·NUL·SHA-256·UTF-8 무결성 검사를 `work`에 병합했다. 손상 시 metadata·progress·파일·최근 열람 순서를 보존하고 삭제 후 원본 재가져오기를 안내한다. |
+| 자동 검증 기준선 | Dart 62개 파일 format 통과, `flutter analyze` 경고 없음, `flutter test` 145개 통과, Android debug AAB와 iOS Simulator debug 앱 빌드 통과다. |
+| 출시 상태 | MVP 기능과 로컬 자동 검증은 완료됐지만 원격 CI, 실제 Android/iOS 기기, 실제 서명·Internal/TestFlight 업로드는 아직 검증되지 않았다. |
+| 원격 차단 요인 | 2026-07-18 재확인한 GitHub CLI token scope는 `gist`, `read:org`, `repo`뿐이다. `.github/workflows/` push에 필요한 `workflow` scope가 없어 `origin/work`는 `373c367`에 머물러 있다. |
+| 다음 로컬 안정화 작업 | 앱 내부 복사본을 전체 메모리로 읽기 전에 파일 크기를 조회해 metadata 및 5 MiB 상한과 대조한다. 비정상적으로 커진 복사본이 `readAsBytes`까지 도달하지 않는 회귀 테스트를 함께 추가할 예정이다. |
+
+이 체크포인트는 기존 구현과 검증 근거를 정리한 문서 변경이다. 위의 다음 로컬 안정화 작업은 아직 구현 완료로 간주하지 않는다.
+
+### 누적 구현·검증 요약
 
 - 문서 가져오기부터 Markdown 표시, 온디바이스 TTS 재생, 진행 위치 복원까지 MVP 핵심 흐름이 구현됐다.
 - Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 145개로 검증했다.
@@ -101,7 +115,7 @@
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants, duplicate import copy recovery, repository initialization error safety, repository provider disposal safety와 internal document copy integrity를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 107개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants, duplicate import copy recovery, repository initialization error safety, repository provider disposal safety와 internal document copy integrity를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-18 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 갱신 전 로컬 `work`는 107개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -194,7 +208,7 @@
 - reader 초기화 중 화면을 벗어나면 완료된 단계 뒤 폐기를 확인하고 다음 문서·설정·compile·engine 작업을 시작하지 않는다.
 - 설정 적용 중 reader를 벗어나면 폐기된 화면 상태를 갱신하지 않고 작업 결과를 취소로 처리한다.
 
-## 5. 2026-07-17 검증 기록
+## 5. 2026-07-18 검증 기록
 
 아래 결과는 로컬 환경에서 현재 작업 트리를 대상으로 확인했다.
 
@@ -324,15 +338,16 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 
 ### 저장소에서 이어서 개발할 작업
 
-1. GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 누적 로컬 커밋을 `work`에 비강제 push한다.
-2. GitHub Actions의 release configuration, app quality, iOS Simulator job을 실제 원격 runner에서 통과시킨다.
-3. Google Play Console에서 feature graphic의 실제 crop과 listing icon 병치를 검토하고 승인한다.
-4. 두 플랫폼 screenshot 후보를 실제 RC로 재캡처해 store preview 검토 후 승인한다.
-5. `main` 반영 뒤 GitHub Pages를 게시하고 개인정보처리방침/지원 URL의 외부 HTTP 200을 확인한다.
-6. 계정 설정 후 Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
-7. 실제 store artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
-8. Android/iOS 저사양 실제 기기에서 5 MiB 문서 import-to-first-speech와 peak memory를 기록한다.
-9. 중급 Android/iOS 실제 기기에서 cold-start 5회의 문서 목록 준비 median·최악값을 기록한다.
+1. 내부 복사본을 전체 메모리로 읽기 전에 파일 크기를 조회해 metadata와 5 MiB 상한을 검증하고, 초과 파일이 byte read에 도달하지 않는 테스트를 추가한다.
+2. GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 누적 로컬 커밋을 `work`에 비강제 push한다.
+3. GitHub Actions의 release configuration, app quality, iOS Simulator job을 실제 원격 runner에서 통과시킨다.
+4. Google Play Console에서 feature graphic의 실제 crop과 listing icon 병치를 검토하고 승인한다.
+5. 두 플랫폼 screenshot 후보를 실제 RC로 재캡처해 store preview 검토 후 승인한다.
+6. `main` 반영 뒤 GitHub Pages를 게시하고 개인정보처리방침/지원 URL의 외부 HTTP 200을 확인한다.
+7. 계정 설정 후 Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
+8. 실제 store artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
+9. Android/iOS 저사양 실제 기기에서 5 MiB 문서 import-to-first-speech와 peak memory를 기록한다.
+10. 중급 Android/iOS 실제 기기에서 cold-start 5회의 문서 목록 준비 median·최악값을 기록한다.
 
 ### 계정 소유자가 준비할 작업
 
@@ -347,14 +362,15 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 
 ## 9. 다음 실행 순서
 
-1. GitHub OAuth `workflow` scope를 승인하고 로컬 `work`의 누적 merge를 원격에 반영해 CI 결과를 확인한다.
-2. Google Play feature graphic과 Android/iOS screenshot 후보를 각 store preview에서 확인한다.
-3. iOS/Android screenshot 후보를 실제 RC로 재캡처해 승인한다.
-4. CI 문제를 모두 닫은 뒤 Android/iOS 실제 기기 cold-start와 TTS 스모크 테스트를 수행한다.
-5. 계정 소유자가 GitHub Pages, store credential과 required reviewer가 있는 `production` environment를 설정한다.
-6. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
-7. signing 준비가 끝나면 stable tag로 첫 Internal/TestFlight beta를 만든다.
-8. 설치본으로 30분 재생, 오프라인, 큰 글자, 화면 리더 QA를 수행한 뒤에만 production 승격을 요청한다.
+1. 내부 복사본의 bounded read 사전 검증을 구현하고 fake file store로 oversized read 미호출을 검증한다.
+2. GitHub OAuth `workflow` scope를 승인하고 로컬 `work`의 누적 merge를 원격에 반영해 CI 결과를 확인한다.
+3. Google Play feature graphic과 Android/iOS screenshot 후보를 각 store preview에서 확인한다.
+4. iOS/Android screenshot 후보를 실제 RC로 재캡처해 승인한다.
+5. CI 문제를 모두 닫은 뒤 Android/iOS 실제 기기 cold-start와 TTS 스모크 테스트를 수행한다.
+6. 계정 소유자가 GitHub Pages, store credential과 required reviewer가 있는 `production` environment를 설정한다.
+7. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
+8. signing 준비가 끝나면 stable tag로 첫 Internal/TestFlight beta를 만든다.
+9. 설치본으로 30분 재생, 오프라인, 큰 글자, 화면 리더 QA를 수행한 뒤에만 production 승격을 요청한다.
 
 ## 10. 작업 재개 명령
 
