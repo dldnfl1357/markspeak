@@ -261,7 +261,7 @@ controller는 repository와 picker 참조를 첫 `await` 전에 확보한다. pi
 4. session이 현재 세그먼트를 engine에 전달한다.
 5. engine 완료 이벤트가 오면 다음 세그먼트로 이동하고 progress를 저장한다.
 
-repository는 문서를 열 때 file adapter의 길이 조회로 내부 파일 존재 여부와 실제 byte 길이를 먼저 확인한다. 파일이 없거나 실제 길이가 metadata의 `sizeBytes`와 다르거나 5 MiB 상한을 넘으면 전체 본문 byte를 메모리로 읽기 전에 `corrupt_document_copy`로 fail-closed한다. 사전 검사를 통과한 복사본도 metadata의 `sizeBytes + 1`까지만 stream으로 읽어 길이 조회 직후 파일이 커지는 경합을 탐지하며, limit 초과를 같은 손상 오류로 정규화한다. 그 뒤 NUL 부재, SHA-256 `contentHash`와 strict UTF-8을 검증하며, 이 모든 검사는 최근 열람 시각 갱신과 progress 조회보다 먼저 끝나야 한다. 실패 시 metadata·progress·손상 파일을 자동 삭제하거나 최근 문서 순서를 바꾸지 않는다. UI는 내부 경로나 bytes를 노출하지 않고 목록에서 항목을 삭제한 뒤 사용자가 보유한 원본을 다시 가져오도록 안내한다.
+repository는 문서를 열 때 file adapter의 길이 조회로 내부 파일 존재 여부와 실제 byte 길이를 먼저 확인한다. 파일이 없거나 실제 길이가 metadata의 `sizeBytes`와 다르거나 5 MiB 상한을 넘으면 전체 본문 byte를 메모리로 읽기 전에 `corrupt_document_copy`로 fail-closed한다. 사전 검사를 통과한 복사본도 metadata의 `sizeBytes + 1`까지만 stream으로 읽어 길이 조회 직후 파일이 커지는 경합을 탐지하며, limit 초과를 같은 손상 오류로 정규화한다. 그 뒤 NUL 부재, SHA-256 `contentHash`와 strict UTF-8을 검증한다. 본문 검증과 저장 progress 조회까지 모든 read-only 단계를 성공한 뒤에만 최근 열람 시각을 갱신한다. progress backend read가 실패하면 metadata·progress·내부 파일과 최근 문서 순서를 바꾸지 않는다. 손상 실패도 metadata·progress·파일을 자동 삭제하거나 최근 순서를 바꾸지 않는다. UI는 내부 경로나 bytes를 노출하지 않고 목록에서 항목을 삭제한 뒤 사용자가 보유한 원본을 다시 가져오도록 안내한다.
 
 reader controller는 초기 build가 시작될 때 repository future, preferences store, compiler와 engine factory를 첫 `await` 전에 캡처한다. repository 준비, 문서 open, 설정 load와 compile이 각각 끝난 뒤 `ref.mounted`를 확인하고, 폐기됐으면 다음 I/O나 engine/session 생성을 시작하지 않는다. 비동기 경계 뒤 폐기된 `ref`에서 새 provider를 읽으면 안 된다.
 
