@@ -11,6 +11,7 @@
 - 문서 가져오기부터 Markdown 표시, 온디바이스 TTS 재생, 진행 위치 복원까지 MVP 핵심 흐름이 구현됐다.
 - Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 102개로 검증했다.
 - UTF-8 1 MiB 이상 Markdown 컴파일을 별도 Dart isolate로 분리했고, 결정적 1/5 MiB benchmark와 CI 응답성 예산으로 UI isolate 동기 파싱 재유입을 차단한다.
+- Android release candidate의 process-cold Activity 표시 `TotalTime`을 기본 5회 측정해 median·최악값을 기록하는 도구를 추가했다. debug·미설치·비정상 timing은 실패시키고 Emulator와 실제 기기 근거를 구분한다. 이 값은 문서 목록 준비 완료가 아니므로 NFR-001 실제 기기 QA를 대체하지 않는다.
 - 빈/채워진 문서 목록, reader light/dark, 설정과 개인정보 화면은 Flutter의 label·Android/iOS tap target·text contrast 지침을 통과하며 200% 글자 핵심 흐름도 자동 검증한다.
 - Android Emulator와 iOS Simulator import 통합 테스트 1개가 외부 원본 파일 import, 앱 내부 복사와 SQLite, production preferences adapter의 코드 읽기 정책, AST 발화, fake TTS 진행 저장, 앱 트리 폐기와 DB 재개방 뒤 설정·다음 구간 복원, 완료와 앱 내부 복사 삭제를 한 흐름으로 검증한다. 테스트 전 설정은 종료 시 원복하며, 실제 OS 프로세스 종료·재실행은 실제 기기 gate로 유지한다.
 - opt-in platform TTS smoke는 설치된 비네트워크 한국어·영어 voice, 완료 callback과 stop 취소 불변식을 실제 adapter로 검사한다. iOS Simulator의 2개 callback 테스트는 통과했지만 실제 기기·가청 출력 근거는 아니며, Android AVD의 한국어 Google TTS 서비스 오류도 숨기지 않고 검출한다.
@@ -27,7 +28,7 @@
 - Google Play 필수 1024×500 feature graphic도 글자 없는 결정적 CoreGraphics 자산으로 생성하고 opaque sRGB·중앙 safe-area 계약과 원본 해상도 육안 검토를 통과시켰다.
 - workflow 파일을 push하려면 현재 GitHub OAuth 자격 증명에 `workflow` scope가 필요하다. scope가 없어 원격 push가 거부됐으므로 GitHub Actions 실행 성공은 아직 증명되지 않았다.
 - GitHub Pages는 아직 게시되지 않았고 `store/metadata.json`은 `ready_for_submission: false`다. GitHub의 `production` environment와 store credential도 아직 없으므로 모든 실제 제출·업로드는 의도대로 대기 상태다.
-- Android/iOS 실제 기기 TTS, TalkBack/VoiceOver, 30분 연속 재생, 실제 store key 서명과 beta 업로드는 남아 있다.
+- Android/iOS 실제 기기 콜드 스타트, TTS, TalkBack/VoiceOver, 30분 연속 재생, 실제 store key 서명과 beta 업로드는 남아 있다.
 
 상태 표기:
 
@@ -43,7 +44,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `946be9d` reader settings relaunch integration merge 이후 현재 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `c3f9006` Android cold-start measurement contract merge 이후 현재 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -62,10 +63,11 @@
 | 문서 무결성 커밋 | `179e7ed` `test(docs): enforce Markdown integrity` |
 | 재실행 진행 복원 커밋 | `270fc04` `test(integration): verify progress restoration after relaunch` |
 | 재실행 설정 복원 커밋 | `f2deeac` `test(integration): restore reader settings across relaunch` |
+| Android 콜드 스타트 측정 커밋 | `77f49cd` `test(performance): add Android cold-start measurement contract` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence와 reader settings relaunch integration을 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 53개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration과 Android cold-start measurement contract를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 56개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -78,6 +80,7 @@
 - `app/android/key.properties.example`: 로컬 서명 설정 예시
 - `scripts/check-android-release-signing.sh`: 서명 재료 누락 시 release 차단 검증
 - `scripts/check-android-artifact-size.sh`, `scripts/check-android-release-privacy.sh`: AAB 크기 예산과 merged manifest 권한/network 회귀 차단
+- `scripts/measure-android-cold-start.sh`, `scripts/test-android-cold-start.rb`: release candidate process-cold Activity 표시 5회 측정과 debug·기기·activity·timing fail-closed 계약
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 회귀 차단
 - `app/ios/ExportOptions.plist`, `app/ios/Runner.xcodeproj`: readonly match 기반 manual App Store signing 설정
 - `app/integration_test/import_and_play_test.dart`: 실제 SQLite/file/preferences adapter와 fake TTS를 잇고 앱 트리 폐기·DB 재개방 뒤 설정·다음 구간 복원을 확인하는 Android/iOS 통합 흐름
@@ -109,7 +112,7 @@
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장 | 실제 OS callback 지연과 interruption 검증 |
 | 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Android/iOS의 앱 트리 폐기·DB 재개방 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, 앱 내 개인정보/지원 고지, production preferences로 설정·진행을 복원하는 import-to-relaunch-to-completion 통합 테스트, 자동 label/tap target/contrast와 200% 글자 계약 | 실제 TalkBack/VoiceOver focus·발음·rotor와 앱 TTS 충돌 검증 |
-| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | OAuth scope 갱신 후 원격 CI, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
+| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, Android cold-start 측정 도구, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | OAuth scope 갱신 후 원격 CI, 실제 기기 cold-start, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
 
 ## 4. 구현된 사용자 흐름
 
@@ -151,10 +154,11 @@
 | TTS 오류 메시지 계약 | 정규화된 6개 오류 code의 행동 가능한 한국어 안내와 알 수 없는 code의 원문 비노출 폴백 1개 통과 |
 | P0 요구사항 추적성 계약 | FR 12개·NFR 8개의 digest, ID 누락·중복·순서, 자동/수동 근거와 repository-local 경로 검사 통과 |
 | Markdown 문서 무결성 계약 | fixture를 제외한 Git Markdown 18개의 code fence·local link·heading anchor 통과. 임시 probe의 unclosed fence, missing file, missing anchor를 각각 의도대로 거부한 뒤 probe 제거 |
-| 민감정보·logging 계약 | 219개 Git 추적 경로 중 178개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
+| 민감정보·logging 계약 | 221개 Git 추적 경로 중 180개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
 | 오프라인 저장 voice 계약 | network-required와 locale 불일치 저장 voice의 session 폴백, preference 1회 삭제와 안내, 설정 UI의 online voice 비활성화 통과 |
 | Flutter 접근성 계약 | 빈/채워진 목록, reader light/dark, 설정, 개인정보 화면의 label·48dp Android/44pt iOS tap target·text contrast와 200% 글자 전체 흐름 7개 통과 |
 | large-document compiler 기준값 | Dart 3.12.2에서 1 MiB 10,697 segments/584ms/최대 event-loop 지연 4.5ms, 5 MiB 53,497 segments/2.62s/10.6ms; 5초/250ms 예산 통과 |
+| Android cold-start 측정 계약 | 기본 5회 median 2,000ms·worst 2,200ms fake 집계, 목표 초과의 가시적 성공 보고, Emulator 근거 축소와 offline·미부팅·미설치·debug·버전 누락·잘못된 activity·비정상 timing·ADB 누락 거부 통과. 실제 AVD의 미설치와 debug APK도 각각 명시적으로 거부했으며 실제 RC 수치는 미측정 |
 | import/relaunch 통합 — Android | Android 15/API 35 Google APIs arm64 AVD에서 import, production preferences에 코드 원문 읽기 저장, 첫 구간 진행 저장, 앱 트리 폐기·DB 재개방, 설정·두 번째 코드 구간 복원과 발화·완료, 내부 복사 삭제·외부 원본 보존·기존 설정 원복 1개 통과 |
 | import/relaunch 통합 — iOS | iPhone 17 Pro Simulator, iOS 26.5에서 같은 흐름 1개 통과 |
 | `flutter test integration_test/store_screenshot_test.dart -d <simulator>` | iPhone 17 Pro Simulator, iOS 26.5에서 5개 화면을 포함한 1개 통과 |
@@ -191,7 +195,7 @@
 
 1. Ubuntu 24.04 release configuration
    - Ruby 3.3.12, Fastlane 2.237.0 lockfile
-   - release 입력, artifact 예산, Android privacy, app icon, store feature graphic·metadata·screenshot, Markdown 문서 무결성, P0 요구사항 추적성, 민감 파일·production log allowlist와 Fastlane lane/fail-closed 테스트
+   - release 입력, artifact 예산, Android privacy와 cold-start 측정 도구, app icon, store feature graphic·metadata·screenshot, Markdown 문서 무결성, P0 요구사항 추적성, 민감 파일·production log allowlist와 Fastlane lane/fail-closed 테스트
 2. Ubuntu 24.04 app quality
    - Flutter 3.44.6, Java 17
    - lockfile 기반 의존성 설치
@@ -233,6 +237,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 | 실제 OS 프로세스 재실행 미검증 | 자동 통합 테스트는 앱 트리 폐기와 SQLite 연결 재개방 뒤 진행 복원을 증명하지만 OS 강제 종료·재실행과 lifecycle 차이를 모두 재현하지 않음 | Android/iOS 실제 기기에서 첫 구간 완료 뒤 프로세스를 종료하고 재실행해 다음 구간 복원 확인 |
 | interruption 미검증 | 전화, 알람, Bluetooth, 다른 오디오에서 상태가 어긋날 수 있음 | 릴리스 후보 실제 기기 QA 수행 |
 | 큰 문서 실제 기기 memory 미측정 | isolate가 UI 정지는 완화하지만 최대 5 MiB 원문과 53,000여 segment 복사로 저사양 기기 peak memory가 커질 수 있음 | Android/iOS 실제 기기에서 5 MiB import-to-first-speech, peak memory와 종료 여부 기록 |
+| 실제 기기 cold-start 미측정 | Android 도구의 `TotalTime`은 Activity 표시까지만 측정하고 문서 목록 준비 완료를 증명하지 않으며 iOS 자동 측정도 없음 | non-debuggable RC를 중급 Android/iOS 실제 기기에 설치해 아이콘부터 문서 목록 준비까지 각각 5회 median·최악값 기록 |
 | 원격 CI 미실행 | 로컬 성공이 GitHub runner 성공을 보장하지 않음 | GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 로컬 `work`를 비강제 push한 뒤 세 job 확인 |
 | `production` environment 없음 | required reviewer gate가 없어 production workflow가 의도적으로 실패함 | 원격 CI 확인 후 environment와 reviewer를 계정 소유자가 설정 |
 | store signing 미구성 | Internal/TestFlight 설치본을 만들 수 없음 | 계정 소유자가 키, 인증서, profile, API 자격 증명 준비 |
@@ -256,6 +261,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 6. 계정 설정 후 Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
 7. 실제 store artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
 8. Android/iOS 저사양 실제 기기에서 5 MiB 문서 import-to-first-speech와 peak memory를 기록한다.
+9. 중급 Android/iOS 실제 기기에서 cold-start 5회의 문서 목록 준비 median·최악값을 기록한다.
 
 ### 계정 소유자가 준비할 작업
 
@@ -263,7 +269,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 - Apple Developer/App Store Connect 앱 record, distribution certificate, provisioning profile, API key
 - private signing repository와 `match` 암호를 사용할지 결정
 - GitHub Secrets/Variables와 `production` Environment 승인자 설정
-- 실제 Android/iPhone 기기에서 TTS, 화면 리더, interruption 테스트
+- 실제 Android/iPhone 기기에서 cold-start, TTS, 화면 리더, interruption 테스트
 - GitHub Pages `/docs` 게시, developer entity/privacy contact 확정, 최종 스크린샷 검토
 
 서명 키와 `.p8`, `.p12`, service account JSON은 채팅이나 저장소 파일로 전달하지 않는다. GitHub Secrets 또는 계정 소유자가 관리하는 비밀 저장소에 직접 등록한다.
@@ -273,7 +279,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 1. GitHub OAuth `workflow` scope를 승인하고 로컬 `work`의 누적 merge를 원격에 반영해 CI 결과를 확인한다.
 2. Google Play feature graphic과 Android/iOS screenshot 후보를 각 store preview에서 확인한다.
 3. iOS/Android screenshot 후보를 실제 RC로 재캡처해 승인한다.
-4. CI 문제를 모두 닫은 뒤 Android/iOS 실제 기기 스모크 테스트를 수행한다.
+4. CI 문제를 모두 닫은 뒤 Android/iOS 실제 기기 cold-start와 TTS 스모크 테스트를 수행한다.
 5. 계정 소유자가 GitHub Pages, store credential과 required reviewer가 있는 `production` environment를 설정한다.
 6. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
 7. signing 준비가 끝나면 stable tag로 첫 Internal/TestFlight beta를 만든다.
@@ -321,7 +327,8 @@ bash scripts/check-android-release-signing.sh
 bash scripts/test-release-contract.sh
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
-bash -n scripts/setup-android-store-emulator.sh scripts/capture-android-store-screenshots.sh scripts/capture-ios-store-screenshots.sh
+bash -n scripts/measure-android-cold-start.sh scripts/setup-android-store-emulator.sh scripts/capture-android-store-screenshots.sh scripts/capture-ios-store-screenshots.sh
+ruby scripts/test-android-cold-start.rb
 ruby scripts/test-app-icon-assets.rb
 ruby scripts/test-store-graphics.rb
 ruby scripts/test-store-metadata.rb
@@ -337,6 +344,13 @@ bash scripts/test-ios-app-privacy.sh
 bundle install
 bundle exec fastlane lanes
 bash scripts/test-fastlane-contract.sh
+```
+
+서명된 non-debuggable Android RC의 Activity 표시 진단값 수집:
+
+```bash
+ADB_BIN=/absolute/path/to/adb \
+  scripts/measure-android-cold-start.sh <physical-device-id>
 ```
 
 iOS screenshot 후보 재생성:
@@ -366,9 +380,11 @@ FLUTTER_BIN=/absolute/path/to/flutter scripts/capture-android-store-screenshots.
 - [x] 합성 fixture store screenshot 자동화와 iOS 6.9-inch·Android 1080×1920 후보 각 5개 생성·계약 검증
 - [x] Google Play 1024×500 feature graphic 후보 생성·계약·원본 검토
 - [x] 1 MiB 이상 Markdown isolate 분리, 동일 결과 테스트와 1/5 MiB 성능 회귀 게이트
+- [x] Android release candidate process-cold Activity 표시 측정과 fail-closed 계약
 - [x] Markdown 문서 무결성, P0 FR 12개·NFR 8개 자동/수동 근거 연결과 민감 파일·production log CI 계약
 - [ ] 원격 PR CI 통과
 - [ ] Android/iOS 실제 기기 TTS 통과
+- [ ] Android/iOS 실제 기기 cold-start 5회 문서 목록 준비 시간 기록
 - [ ] TalkBack/VoiceOver 핵심 흐름 통과
 - [ ] 30분 연속 재생과 interruption QA 통과
 - [ ] Play Internal/TestFlight 업로드 성공
