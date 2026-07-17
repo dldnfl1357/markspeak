@@ -244,9 +244,9 @@ final class LocalDocumentRepository implements DocumentRepository {
         throw const DocumentNotFoundFailure();
       }
       final markdown = await _readStoredCopy(document);
+      final progress = await _metadataStore.loadProgress(document.id);
       final openedAt = _now();
       await _metadataStore.updateLastOpenedAt(document.id, openedAt);
-      final progress = await _metadataStore.loadProgress(document.id);
       return OpenedDocument(
         document: document.withLastOpenedAt(openedAt),
         markdown: markdown,

@@ -19,6 +19,7 @@ void main() {
 
   late Directory root;
   late DocumentDatabase database;
+  late _ControllableDocumentMetadataStore metadataStore;
   late _ControllableDocumentFileStore fileStore;
   late LocalDocumentRepository repository;
   late List<String> ids;
@@ -30,13 +31,14 @@ void main() {
       path: p.join(root.path, 'test.sqlite3'),
       factory: databaseFactoryFfi,
     );
+    metadataStore = _ControllableDocumentMetadataStore(database);
     ids = ['document-a', 'document-b', 'document-c'];
     now = DateTime.utc(2026, 7, 16, 10);
     fileStore = _ControllableDocumentFileStore(
       IoDocumentFileStore(rootDirectory: root),
     );
     repository = LocalDocumentRepository(
-      metadataStore: database,
+      metadataStore: metadataStore,
       fileStore: fileStore,
       idGenerator: () => ids.removeAt(0),
       clock: () => now,
@@ -298,6 +300,41 @@ void main() {
     expect(opened.progress?.documentId, imported.document.id);
     expect(opened.progress?.segmentIndex, 3);
     expect(opened.progress?.segmentOffset, 7);
+  });
+
+  test('a progress read failure does not advance document recency', () async {
+    final imported = await repository.importSource(
+      _MemoryDocumentSource.text('progress-failure.md', '진행 조회 실패'),
+    );
+    final progress = PlaybackProgress(
+      documentId: imported.document.id,
+      segmentIndex: 3,
+      segmentOffset: 7,
+      completed: false,
+      updatedAt: now,
+    );
+    await repository.save(progress);
+    metadataStore.failLoadProgress = true;
+    now = DateTime.utc(2026, 7, 16, 11);
+
+    await expectLater(
+      repository.openDocument(imported.document.id),
+      throwsA(
+        isA<DocumentStorageFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'metadata_progress_read_failed',
+        ),
+      ),
+    );
+
+    expect(metadataStore.updateLastOpenedAtCalls, 0);
+    final retained = (await repository.listDocuments()).single;
+    expect(retained.lastOpenedAt, imported.document.lastOpenedAt);
+    expect(await fileStore.exists(imported.document.localPath), isTrue);
+    final retainedProgress = await database.loadProgress(imported.document.id);
+    expect(retainedProgress?.segmentIndex, progress.segmentIndex);
+    expect(retainedProgress?.segmentOffset, progress.segmentOffset);
   });
 
   test('missing documents fail with a stable not-found error', () async {
@@ -920,6 +957,60 @@ final class _RetryableCloseMetadataStore implements DocumentMetadataStore {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _ControllableDocumentMetadataStore
+    implements DocumentMetadataStore {
+  _ControllableDocumentMetadataStore(this._delegate);
+
+  final DocumentMetadataStore _delegate;
+  bool failLoadProgress = false;
+  int updateLastOpenedAtCalls = 0;
+
+  @override
+  Future<void> close() => _delegate.close();
+
+  @override
+  Future<void> deleteDocument(String documentId) {
+    return _delegate.deleteDocument(documentId);
+  }
+
+  @override
+  Future<Document?> findDocumentByContentHash(String contentHash) {
+    return _delegate.findDocumentByContentHash(contentHash);
+  }
+
+  @override
+  Future<Document?> findDocumentById(String documentId) {
+    return _delegate.findDocumentById(documentId);
+  }
+
+  @override
+  Future<void> insertDocument(Document document) {
+    return _delegate.insertDocument(document);
+  }
+
+  @override
+  Future<List<Document>> listDocuments() => _delegate.listDocuments();
+
+  @override
+  Future<PlaybackProgress?> loadProgress(String documentId) {
+    if (failLoadProgress) {
+      throw const DocumentStorageFailure('metadata_progress_read_failed');
+    }
+    return _delegate.loadProgress(documentId);
+  }
+
+  @override
+  Future<void> saveProgress(PlaybackProgress progress) {
+    return _delegate.saveProgress(progress);
+  }
+
+  @override
+  Future<void> updateLastOpenedAt(String documentId, DateTime value) {
+    updateLastOpenedAtCalls++;
+    return _delegate.updateLastOpenedAt(documentId, value);
+  }
 }
 
 final class _ControllableDocumentFileStore implements DocumentFileStore {
