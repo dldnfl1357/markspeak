@@ -89,6 +89,7 @@ jobs:
           bash scripts/test-release-contract.sh
           bash scripts/test-artifact-size.sh
           bash scripts/test-android-release-privacy.sh
+          ruby scripts/test-app-icon-assets.rb
           ruby scripts/test-store-metadata.rb
           bundle exec fastlane lanes
           bash scripts/test-fastlane-contract.sh
@@ -263,6 +264,9 @@ jobs:
 
       - name: Verify iOS privacy manifests
         run: |
+          swiftc -typecheck scripts/generate-app-icons.swift
+          swift scripts/generate-app-icons.swift
+          ruby scripts/test-app-icon-assets.rb
           bash scripts/test-ios-app-privacy.sh
           bash scripts/check-ios-app-privacy.sh \
             app/build/ios/iphonesimulator/Runner.app \
