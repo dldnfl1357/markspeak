@@ -7,11 +7,16 @@ final class QueueDocumentPicker implements DocumentPicker {
     : _sources = List.of(sources);
 
   final List<DocumentImportSource?> _sources;
+  Future<void>? pickGate;
   int calls = 0;
 
   @override
   Future<DocumentImportSource?> pickMarkdownDocument() async {
     calls++;
+    final gate = pickGate;
+    if (gate != null) {
+      await gate;
+    }
     if (_sources.isEmpty) {
       return null;
     }

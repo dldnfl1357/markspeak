@@ -27,7 +27,9 @@ final class FakeDocumentRepository implements DocumentRepository {
   Object? openError;
   Object? importError;
   Object? deleteError;
+  Future<void>? listGate;
   bool isClosed = false;
+  int listCalls = 0;
   int _sequence = 0;
 
   @override
@@ -83,6 +85,7 @@ final class FakeDocumentRepository implements DocumentRepository {
 
   @override
   Future<List<Document>> listDocuments() async {
+    listCalls++;
     if (listError case final error?) {
       throw error;
     }
@@ -90,6 +93,10 @@ final class FakeDocumentRepository implements DocumentRepository {
     documents.sort(
       (left, right) => right.lastOpenedAt.compareTo(left.lastOpenedAt),
     );
+    final gate = listGate;
+    if (gate != null) {
+      await gate;
+    }
     return documents;
   }
 
