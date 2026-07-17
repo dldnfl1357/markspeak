@@ -169,6 +169,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 - production repository는 startup recovery 완료 뒤에만 반환하고, recovery와 backend close가 함께 실패하면 close를 한 번 재시도하면서 최초 recovery 오류를 보존
 - repository provider를 factory 대기 중 dispose하면 나중에 생성된 instance를 닫고 반환하지 않으며, teardown close 실패는 한 번 재시도하고 unhandled async error를 남기지 않음
 - 손상된 authoritative document row는 명시적 corruption 오류로 시작 복구를 중단하고 metadata·내부 파일을 자동 삭제하지 않음
+- 내부 복사본 누락, metadata와 다른 크기·SHA-256, NUL 또는 invalid UTF-8은 열기 전에 app-owned corruption으로 거부하고 metadata·progress·파일·최근 열람 시각을 유지
 - storage layout을 위반하는 document/progress write model은 SQLite mutation 전에 app-owned invalid code로 거부하고 기존 row를 변경하지 않음
 - 삭제는 앱 내부 복사본만 대상으로 함
 - metadata 삭제 전 실패는 staged 파일을 rollback하고, metadata commit 뒤 물리 정리 실패는 논리 삭제 성공과 재시작 복구 대상으로 유지

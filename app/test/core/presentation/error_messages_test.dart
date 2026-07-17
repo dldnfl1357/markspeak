@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown_voice/core/presentation/error_messages.dart';
+import 'package:markdown_voice/features/documents/domain/document_failure.dart';
 
 void main() {
   test('normalized TTS failures provide actionable Korean guidance', () {
@@ -34,6 +35,13 @@ void main() {
     expect(
       speechFailureMessage('unknown_failure'),
       '음성 엔진이 응답하지 않아요. 기기 TTS 설정을 확인한 뒤 다시 시도해 주세요.',
+    );
+  });
+
+  test('corrupt internal copies explain the recovery action', () {
+    expect(
+      documentFailureMessage(const CorruptDocumentCopyFailure()),
+      '앱에 저장된 문서가 손상됐어요. 목록에서 삭제한 뒤 원본 파일을 다시 가져와 주세요.',
     );
   });
 }

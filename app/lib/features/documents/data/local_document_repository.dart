@@ -237,8 +237,11 @@ final class LocalDocumentRepository implements DocumentRepository {
       if (document == null) {
         throw const DocumentNotFoundFailure();
       }
+      if (!await _fileStore.exists(document.localPath)) {
+        throw const CorruptDocumentCopyFailure();
+      }
       final bytes = await _fileStore.read(document.localPath);
-      final markdown = _decodeUtf8(bytes);
+      final markdown = _decodeStoredCopy(document, bytes);
       final openedAt = _now();
       await _metadataStore.updateLastOpenedAt(document.id, openedAt);
       final progress = await _metadataStore.loadProgress(document.id);
@@ -321,6 +324,19 @@ final class LocalDocumentRepository implements DocumentRepository {
       return utf8.decode(bytes, allowMalformed: false);
     } on FormatException {
       throw const InvalidDocumentEncodingFailure();
+    }
+  }
+
+  static String _decodeStoredCopy(Document document, List<int> bytes) {
+    if (bytes.length != document.sizeBytes ||
+        bytes.contains(0) ||
+        sha256.convert(bytes).toString() != document.contentHash) {
+      throw const CorruptDocumentCopyFailure();
+    }
+    try {
+      return _decodeUtf8(bytes);
+    } on InvalidDocumentEncodingFailure {
+      throw const CorruptDocumentCopyFailure();
     }
   }
 
