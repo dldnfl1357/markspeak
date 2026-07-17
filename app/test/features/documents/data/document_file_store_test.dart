@@ -60,6 +60,31 @@ void main() {
     },
   );
 
+  test('lists only managed document import artifacts', () async {
+    await store.writeAtomically('documents/complete-id.md', const [1]);
+    await store.writeAtomically('documents/partial-id.md.part', const [2]);
+    await File(
+      p.join(root.path, 'documents', 'notes.txt'),
+    ).writeAsBytes(const [3]);
+    await Directory(p.join(root.path, 'documents', 'nested.md')).create();
+    final outside = await File(
+      p.join(root.parent.path, '${p.basename(root.path)}-outside.md'),
+    ).writeAsBytes(const [4]);
+    addTearDown(() async {
+      if (await outside.exists()) {
+        await outside.delete();
+      }
+    });
+    await Link(
+      p.join(root.path, 'documents', 'linked-id.md'),
+    ).create(outside.path);
+
+    expect(await store.listDocumentImportArtifacts(), [
+      'documents/complete-id.md',
+      'documents/partial-id.md.part',
+    ]);
+  });
+
   test('rejects traversal and absolute paths outside app storage', () async {
     for (final unsafePath in [
       '../outside.md',
