@@ -91,6 +91,7 @@ jobs:
           bash scripts/test-android-release-privacy.sh
           ruby scripts/test-app-icon-assets.rb
           ruby scripts/test-store-metadata.rb
+          ruby scripts/test-store-screenshots.rb
           bundle exec fastlane lanes
           bash scripts/test-fastlane-contract.sh
 
@@ -262,11 +263,19 @@ jobs:
           flutter test integration_test/import_and_play_test.dart
           -d "${{ steps.ios-simulator.outputs.device_id }}"
 
+      - name: Run store screenshot state integration test
+        working-directory: app
+        run: >-
+          flutter test integration_test/store_screenshot_test.dart
+          -d "${{ steps.ios-simulator.outputs.device_id }}"
+
       - name: Verify iOS privacy manifests
         run: |
           swiftc -typecheck scripts/generate-app-icons.swift
+          swiftc -typecheck scripts/normalize-store-screenshots.swift
           swift scripts/generate-app-icons.swift
           ruby scripts/test-app-icon-assets.rb
+          ruby scripts/test-store-screenshots.rb
           bash scripts/test-ios-app-privacy.sh
           bash scripts/check-ios-app-privacy.sh \
             app/build/ios/iphonesimulator/Runner.app \

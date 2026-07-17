@@ -12,6 +12,9 @@
 - `scripts/check-android-artifact-size.sh`: Android release AAB 기준선과 허용 증가량의 단일 진입점
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 검사
 - `scripts/generate-app-icons.swift`, `scripts/test-app-icon-assets.rb`: 플랫폼 앱 아이콘 결정적 생성과 크기/alpha/catalog 계약 검사
+- `app/integration_test/store_screenshot_test.dart`, `app/test_driver/store_screenshot_driver.dart`: 합성 fixture 화면 재현과 실제 device PNG 회수
+- `scripts/capture-ios-store-screenshots.sh`, `scripts/normalize-store-screenshots.swift`, `scripts/test-store-screenshots.rb`: iOS 캡처, opaque RGB 정규화와 manifest/해상도/alpha 계약 검사
+- `store/screenshots/`: platform별 screenshot 후보, 한국어 alt text와 fail-closed 승인 상태
 - `docs/index.html`: GitHub Pages용 제품/정책 진입점
 - `docs/privacy-policy.html`: 한국어·영어 공개 개인정보처리방침
 - `docs/support.html`: 한국어·영어 공개 지원 및 개인정보 문의 경로
@@ -102,11 +105,17 @@ App Store Connect의 현재 초안은 “No, we do not collect data from this ap
 
 | 순서 | 화면 | 보여 줄 가치 | 상태 |
 | ---: | --- | --- | --- |
-| 1 | 빈 문서 목록 | 시스템 파일 선택기로 시작 | 대기 |
-| 2 | 합성 문서 목록 | 최근 문서와 이어 듣기 | 대기 |
-| 3 | Markdown reader | 제목/목록 표시와 player bar | 대기 |
-| 4 | 음성/코드 설정 | 기기 음성, 속도, 코드 정책 | 대기 |
-| 5 | 개인정보 및 지원 | local-only 경계와 삭제 의미 | 대기 |
+| 1 | 빈 문서 목록 | 시스템 파일 선택기로 시작 | iOS 후보 · Android 대기 |
+| 2 | 합성 문서 목록 | 최근 문서와 이어 듣기 | iOS 후보 · Android 대기 |
+| 3 | Markdown reader | 제목/목록 표시와 player bar | iOS 후보 · Android 대기 |
+| 4 | 음성/코드 설정 | 기기 음성, 속도, 코드 정책 | iOS 후보 · Android 대기 |
+| 5 | 개인정보 및 지원 | local-only 경계와 삭제 의미 | iOS 후보 · Android 대기 |
+
+`store_screenshot_test.dart`는 production 앱에 demo mode를 추가하지 않고 provider override로 fake repository, fake TTS와 고정된 한국어 Markdown만 주입한다. host driver가 실제 Simulator/device에서 위 다섯 PNG를 회수하고, Swift 정규화기가 alpha 없는 sRGB RGB로 평탄화한다. `store/screenshots/manifest.json`이 파일 순서, platform, 한국어 alt text와 `pending`/`candidate`/`approved` 상태를 관리한다. 모든 platform 파일이 사람 검토까지 끝나기 전에는 `ready_for_submission: false`를 유지한다.
+
+현재 iOS 후보 5장은 iPhone 17 Pro Max Simulator에서 `1320x2868` portrait로 캡처했으며 크기·alpha 자동 검사와 육안 검수를 통과했다. debug fixture 후보이므로 실제 release candidate로 재캡처하기 전에는 `candidate`다. 로컬에 Android emulator system image가 없어 Android 1080x1920 후보는 `pending`이며 iOS 이미지를 Android 제출물로 재사용하지 않는다.
+
+Apple은 iPhone 6.9-inch portrait에 `1260x2736`, `1290x2796`, `1320x2868`을 허용하고 screenshot alpha를 금지한다. Google Play는 최소 2장을 요구하며 app 추천 노출을 위해 최소 1080px의 9:16 portrait screenshot 4장 이상을 권장하고, opaque PNG/JPEG와 실제 앱 경험을 요구한다. 기준은 [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)과 [Google Play preview assets](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)이다.
 
 앱 아이콘은 기본 Flutter 자산을 문서와 음성 파동을 결합한 MarkSpeak 자산으로 교체했다. 불투명 RGB 1024px store/iOS 원본, iOS 전체 크기, Android legacy·round raster, API 26 adaptive foreground/background와 API 33 monochrome layer를 제공한다. 모든 raster는 `scripts/generate-app-icons.swift` 한 소스에서 생성하고 `scripts/test-app-icon-assets.rb`가 크기, alpha, catalog와 manifest 연결을 검사한다.
 
@@ -128,6 +137,7 @@ Android 공식 지침에 맞춰 adaptive layer는 108dp이고 주요 도형은 �
 - [x] background/lock-screen 미보장 문구 포함
 - [x] release AAB 크기 기준선과 급증 차단 구현
 - [x] iOS/store 및 Android legacy·round·adaptive·monochrome 앱 아이콘 적용
+- [x] 합성 fixture screenshot 재현·캡처·manifest 계약과 iOS 6.9-inch 후보 5장 준비
 - [ ] GitHub Pages 게시 및 두 URL 외부 HTTP 200 확인
 - [ ] Store developer entity와 privacy contact 최종 확정
 - [ ] 실제 RC screenshot 준비
@@ -142,7 +152,9 @@ ruby scripts/test-store-metadata.rb
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
 ruby scripts/test-app-icon-assets.rb
+ruby scripts/test-store-screenshots.rb
 # macOS only
 swiftc -typecheck scripts/generate-app-icons.swift
+swiftc -typecheck scripts/normalize-store-screenshots.swift
 bash scripts/test-ios-app-privacy.sh
 ```

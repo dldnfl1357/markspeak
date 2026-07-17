@@ -107,7 +107,7 @@
 
 ## Milestone 5. 출시 안정화
 
-현재 상태: PR CI, Android upload signing fail-closed, 고정된 fastlane, strict tag 기반 Internal/TestFlight workflow, required-reviewer production 승격 workflow, release AAB 크기 회귀 차단, Android/iOS 생성 artifact privacy 계약, 앱 내 개인정보 안내와 공개 개인정보/지원 HTML, ko-KR store 문구 계약, iOS/store 및 Android adaptive/monochrome 앱 아이콘을 구현했다. GitHub Pages 게시, 실제 upload key/스토어 계정 연결과 첫 beta 업로드, store screenshot, 실제 기기 QA는 남아 있다.
+현재 상태: PR CI, Android upload signing fail-closed, 고정된 fastlane, strict tag 기반 Internal/TestFlight workflow, required-reviewer production 승격 workflow, release AAB 크기 회귀 차단, Android/iOS 생성 artifact privacy 계약, 앱 내 개인정보 안내와 공개 개인정보/지원 HTML, ko-KR store 문구 계약, iOS/store 및 Android adaptive/monochrome 앱 아이콘을 구현했다. 합성 fixture 기반 screenshot 자동화와 iOS 6.9-inch 후보 5장도 준비했지만 Android 1080x1920 후보와 실제 RC 재캡처·승인은 남아 있다. GitHub Pages 게시, 실제 upload key/스토어 계정 연결과 첫 beta 업로드, 실제 기기 QA도 남아 있다.
 
 작업:
 
