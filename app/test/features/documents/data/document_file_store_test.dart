@@ -24,6 +24,8 @@ void main() {
     await store.writeAtomically('documents/id.md', const [1, 2, 3]);
 
     expect(await store.read('documents/id.md'), [1, 2, 3]);
+    expect(await store.lengthIfExists('documents/id.md'), 3);
+    expect(await store.lengthIfExists('documents/missing.md'), isNull);
     expect(
       await File(p.join(root.path, 'documents', 'id.md.part')).exists(),
       isFalse,
@@ -132,6 +134,10 @@ void main() {
     await link.create(outside.path, recursive: true);
 
     await expectLater(store.read('documents/id.md'), _throwsUnsafeLocalPath());
+    await expectLater(
+      store.lengthIfExists('documents/id.md'),
+      _throwsUnsafeLocalPath(),
+    );
   });
 
   test('rejects deletion through a symbolic-link file', () async {

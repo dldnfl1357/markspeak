@@ -15,6 +15,8 @@ abstract interface class DocumentFileStore {
 
   Future<bool> exists(String relativePath);
 
+  Future<int?> lengthIfExists(String relativePath);
+
   Future<List<String>> listDocumentImportArtifacts();
 
   Future<List<StagedDocumentDeletion>> listStagedDeletions();
@@ -104,6 +106,21 @@ final class IoDocumentFileStore implements DocumentFileStore {
       rethrow;
     } catch (_) {
       throw const DocumentStorageFailure('file_check_failed');
+    }
+  }
+
+  @override
+  Future<int?> lengthIfExists(String relativePath) async {
+    try {
+      final file = File(await _resolve(relativePath));
+      if (!await file.exists()) {
+        return null;
+      }
+      return await file.length();
+    } on DocumentFailure {
+      rethrow;
+    } catch (_) {
+      throw const DocumentStorageFailure('file_size_failed');
     }
   }
 
