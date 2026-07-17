@@ -9,10 +9,11 @@
 ## 1. 요약
 
 - 문서 가져오기부터 Markdown 표시, 온디바이스 TTS 재생, 진행 위치 복원까지 MVP 핵심 흐름이 구현됐다.
-- Markdown compiler, playback state machine, 문서 저장소, reader UI를 자동 테스트 78개로 검증했다.
+- Markdown compiler, playback state machine, 문서 저장소, reader UI를 unit/widget 테스트 78개로 검증했다.
+- iOS Simulator 통합 테스트 1개가 외부 원본 파일 import, 앱 내부 복사와 SQLite, AST 발화, fake TTS 완료, 진행 저장, 앱 내부 복사 삭제를 한 흐름으로 검증한다.
 - Android debug AAB와 iOS Simulator 앱은 로컬에서 빌드된다.
-- PR CI와 Android release signing의 fail-closed 경로, 즉 설정 누락 시 안전하게 실패하는 경로는 현재 브랜치에 구현하고 로컬 검증까지 마쳤다.
-- 현재 CI 변경은 커밋하거나 푸시하지 않았다. 따라서 GitHub Actions 원격 실행 성공은 아직 증명되지 않았다.
+- PR CI와 Android release signing의 fail-closed 경로, 즉 설정 누락 시 안전하게 실패하는 경로는 로컬 `work`에 병합하고 검증했다.
+- workflow 파일을 push하려면 현재 GitHub OAuth 자격 증명에 `workflow` scope가 필요하다. scope가 없어 원격 push가 거부됐으므로 GitHub Actions 실행 성공은 아직 증명되지 않았다.
 - Android/iOS 실제 기기 TTS, TalkBack/VoiceOver, 30분 연속 재생, 스토어 서명과 beta 업로드는 남아 있다.
 
 상태 표기:
@@ -28,20 +29,22 @@
 | 공개 저장소 | [dldnfl1357/markspeak](https://github.com/dldnfl1357/markspeak) |
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
-| 원격 기능 브랜치 | `origin/feat/reader-ui` |
-| reader UI 커밋 | `373c367` `feat(reader): add document library and playback UI` |
-| 현재 로컬 브랜치 | `feat/release-ci` |
-| 현재 HEAD | `373c367` |
+| 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
+| 로컬 통합 브랜치 | `work` — `865588b` release CI merge까지 반영 |
+| release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
+| integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
+| 현재 로컬 브랜치 | `feature/integration-tests` |
 | 원격 Actions 실행 | 없음 |
 
-`feat/release-ci`는 reader UI 커밋에서 분기했다. CI, release signing, 검증 스크립트와 관련 문서 변경은 아직 작업 트리에만 있다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI 변경은 로컬 `work`에 병합했지만 `.github/workflows/ci.yml`을 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 현재 통합 테스트 변경은 최신 로컬 `work`에서 분기했다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
-현재 미커밋 변경의 중심 파일:
+현재 로컬 개발 사이클의 중심 파일:
 
-- `.github/workflows/ci.yml`: PR 및 `main` push 품질 게이트
+- `.github/workflows/ci.yml`: PR 및 `work`/`main` push 품질 게이트와 iOS Simulator 통합 테스트
 - `app/android/app/build.gradle.kts`: Android upload signing과 누락 차단
 - `app/android/key.properties.example`: 로컬 서명 설정 예시
 - `scripts/check-android-release-signing.sh`: 서명 재료 누락 시 release 차단 검증
+- `app/integration_test/import_and_play_test.dart`: 실제 SQLite/file adapter와 fake TTS를 잇는 iOS 통합 흐름
 - `.gitignore`: keystore, Apple key, provisioning profile 차단
 - `README.md`, `app/README.md`, `docs/03`부터 `docs/05`: 현재 릴리스 경로 반영
 - `docs/07-development-status.md`, `AGENTS.md`: 진행 현황과 다음 작업의 인계 지점
@@ -53,9 +56,9 @@
 | 0. 저장소와 위험 제거 | 진행 | Flutter 프로젝트, `com.woori.markspeak`, `SpeechEngine`, `flutter_tts` adapter(플랫폼 연결 계층), TTS spike | Android/iOS 실제 기기에서 한국어·영어 재생과 callback(플랫폼 이벤트 통지) 순서 확인 |
 | 1. Markdown compiler | 완료 | AST 기반 변환, 11개 fixture, 긴 한국어·Unicode·표·코드·HTML/YAML 처리 | 실제 문서 청취 피드백으로 발화 규칙 조정 |
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장 | 실제 OS callback 지연과 interruption 검증 |
-| 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
-| 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드 | TalkBack/VoiceOver, 큰 글자, 실제 TTS와 화면 리더 충돌 검증 |
-| 5. 출시 안정화 | 진행 | 로컬 PR CI 정의, 액션 SHA 고정, Android signing fail-closed, 비밀 파일 ignore | 변경 push 후 원격 CI, 실제 upload key, iOS signing, Internal/TestFlight 자동 업로드, 스토어 자산·정책 |
+| 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Simulator 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
+| 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, import-to-completion 통합 테스트 | TalkBack/VoiceOver, 큰 글자, 실제 TTS와 화면 리더 충돌 검증 |
+| 5. 출시 안정화 | 진행 | 로컬 PR CI 정의, 액션 SHA 고정, iOS 통합 job, Android signing fail-closed, 비밀 파일 ignore | OAuth scope 갱신 후 원격 CI, 실제 upload key, iOS signing, Internal/TestFlight 자동 업로드, 스토어 자산·정책 |
 
 ## 4. 구현된 사용자 흐름
 
@@ -88,9 +91,10 @@
 | 검증 | 결과 |
 | --- | --- |
 | Flutter/Dart | Flutter 3.44.6, Dart 3.12.2 |
-| `dart format --output=none --set-exit-if-changed .` | 50개 Dart 파일, 변경 0건 |
+| `dart format --output=none --set-exit-if-changed .` | 51개 Dart 파일, 변경 0건 |
 | `flutter analyze` | 문제 0건 |
 | `flutter test --coverage` | 78개 테스트 통과 |
+| `flutter test integration_test/import_and_play_test.dart -d <simulator>` | iPhone 17 Pro Simulator, iOS 26.5에서 1개 통과 |
 | `flutter build appbundle --debug` | `app-debug.aab` 생성 성공 |
 | `flutter build ios --simulator --debug` | `Runner.app` 생성 성공 |
 | GitHub Actions lint | actionlint 1.7.12 통과 |
@@ -112,9 +116,11 @@
    - Android debug AAB 빌드
 2. macOS 15
    - Flutter 3.44.6
+   - 사용 가능한 iPhone Simulator 자동 부팅
+   - 실제 SQLite/file adapter와 fake TTS를 사용한 import/playback/delete 통합 테스트
    - iOS Simulator debug 빌드
 
-workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. 다만 workflow가 아직 원격 브랜치에 없으므로 GitHub-hosted runner 결과는 대기 상태다.
+workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. 다만 workflow를 쓰는 GitHub OAuth scope가 현재 로컬 자격 증명에 없어 push가 거부됐으므로 GitHub-hosted runner 결과는 대기 상태다. 이는 workflow 실행 권한 설정과 별개인 Git push 자격 증명 문제다.
 
 Android release 빌드는 다음 두 경로를 지원한다.
 
@@ -132,7 +138,7 @@ Android release 빌드는 다음 두 경로를 지원한다.
 | 실제 TTS callback 미검증 | stop 뒤 늦은 callback, range progress, locale 필드가 기기별로 다를 수 있음 | Android/iOS 실제 기기에서 이벤트 순서 기록 |
 | interruption 미검증 | 전화, 알람, Bluetooth, 다른 오디오에서 상태가 어긋날 수 있음 | 릴리스 후보 실제 기기 QA 수행 |
 | 큰 문서 성능 미측정 | 1 MiB 이상 문서에서 parsing이 UI를 막을 가능성 | cold start, import, 첫 발화 시간과 isolate 필요성 측정 |
-| 원격 CI 미실행 | 로컬 성공이 GitHub runner 성공을 보장하지 않음 | 현재 변경을 명시적으로 commit/push한 뒤 두 job 확인 |
+| 원격 CI 미실행 | 로컬 성공이 GitHub runner 성공을 보장하지 않음 | GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 로컬 `work`를 비강제 push한 뒤 두 job 확인 |
 | store signing 미구성 | Internal/TestFlight 설치본을 만들 수 없음 | 계정 소유자가 키, 인증서, profile, API 자격 증명 준비 |
 
 완전한 백그라운드 재생은 MVP 보장 범위가 아니다. 실제 기기 검증 전에는 스토어 설명에 화면 잠금이나 백그라운드 연속 재생을 포함하지 않는다.
@@ -141,13 +147,12 @@ Android release 빌드는 다음 두 경로를 지원한다.
 
 ### 저장소에서 이어서 개발할 작업
 
-1. 현재 `feat/release-ci` 변경을 리뷰하고, 명시적 요청을 받은 뒤 commit/push한다.
+1. GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 누적 로컬 커밋을 `work`에 비강제 push한다.
 2. GitHub Actions의 Ubuntu와 macOS job을 실제 원격 runner에서 통과시킨다.
-3. 파일 가져오기부터 fake/real engine 재생까지의 통합 테스트(integration test)를 추가한다.
-4. `Gemfile`, 고정된 fastlane, tag 기반 `release-beta.yml`을 구현한다.
-5. Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
-6. `production` GitHub Environment 승인 없이는 승격할 수 없도록 별도 workflow를 만든다.
-7. release artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
+3. `Gemfile`, 고정된 fastlane, tag 기반 `release-beta.yml`을 구현한다.
+4. Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
+5. `production` GitHub Environment 승인 없이는 승격할 수 없도록 별도 workflow를 만든다.
+6. release artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
 
 ### 계정 소유자가 준비할 작업
 
@@ -162,7 +167,7 @@ Android release 빌드는 다음 두 경로를 지원한다.
 
 ## 9. 다음 실행 순서
 
-1. `feat/release-ci`를 원격에 반영하고 CI 결과를 확인한다.
+1. GitHub OAuth `workflow` scope를 승인하고 로컬 `work`의 누적 merge를 원격에 반영해 CI 결과를 확인한다.
 2. CI 문제를 모두 닫은 뒤 Android/iOS 실제 기기 스모크 테스트를 수행한다.
 3. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
 4. 스토어 계정과 signing 준비가 끝나면 tag 기반 beta workflow를 연결한다.
@@ -187,6 +192,7 @@ flutter pub get --enforce-lockfile
 dart format --output=none --set-exit-if-changed .
 flutter analyze
 flutter test --coverage
+flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
 flutter build appbundle --debug
 flutter build ios --simulator --debug
 ```
@@ -203,7 +209,7 @@ bash scripts/check-android-release-signing.sh
 현재 판정은 **출시 불가, 내부 개발 계속 가능**이다.
 
 - [x] MVP 핵심 기능 구현
-- [x] 자동 테스트, analyze, Android debug, iOS Simulator 로컬 통과
+- [x] unit/widget 78개, iOS 통합 1개, analyze, Android debug, iOS Simulator 로컬 통과
 - [x] Android release signing fail-closed 로컬 검증
 - [ ] 원격 PR CI 통과
 - [ ] Android/iOS 실제 기기 TTS 통과
