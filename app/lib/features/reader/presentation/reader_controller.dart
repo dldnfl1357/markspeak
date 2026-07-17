@@ -10,6 +10,7 @@ import '../../playback/domain/playback_progress.dart';
 import '../../playback/domain/playback_state.dart';
 import '../../playback/domain/speech_engine.dart';
 import '../../settings/domain/reader_preferences.dart';
+import '../domain/markdown_speech_compiler.dart';
 import '../domain/speech_segment.dart';
 import 'reader_view_state.dart';
 
@@ -32,17 +33,26 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
       unawaited(_disposeSession());
     });
 
-    final repository = await ref.read(documentRepositoryProvider.future);
+    final repositoryFuture = ref.read(documentRepositoryProvider.future);
+    final preferencesStore = ref.read(readerPreferencesStoreProvider);
+    final compiler = ref.read(markdownSpeechCompilerProvider);
+    final engineFactory = ref.read(speechEngineFactoryProvider);
+
+    final repository = await repositoryFuture;
+    _ensureMounted();
     final openedDocument = await repository.openDocument(documentId);
-    var preferences = await ref.read(readerPreferencesStoreProvider).load();
+    _ensureMounted();
+    var preferences = await preferencesStore.load();
+    _ensureMounted();
     final segments = await _compile(
+      compiler,
       openedDocument.markdown,
       preferences.codeBlockPolicy,
     );
 
     _ensureMounted();
 
-    final engine = ref.read(speechEngineFactoryProvider)();
+    final engine = engineFactory();
     final session = PlaybackSession(engine: engine, progressStore: repository);
     _session = session;
 
@@ -78,7 +88,7 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
     if (session.state.voiceFallbackApplied) {
       preferences = preferences.copyWith(clearVoiceId: true);
       try {
-        await ref.read(readerPreferencesStoreProvider).save(preferences);
+        await preferencesStore.save(preferences);
       } catch (_) {
         settingsErrorCode = 'settings_save_failed';
       }
@@ -133,6 +143,7 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
       return false;
     }
     final preferencesStore = ref.read(readerPreferencesStoreProvider);
+    final compiler = ref.read(markdownSpeechCompilerProvider);
 
     state = AsyncData(
       current.copyWith(isApplyingSettings: true, settingsErrorCode: null),
@@ -147,6 +158,7 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
           nextPreferences.codeBlockPolicy == current.preferences.codeBlockPolicy
           ? current.segments
           : await _compile(
+              compiler,
               current.openedDocument.markdown,
               nextPreferences.codeBlockPolicy,
             );
@@ -221,16 +233,15 @@ final class ReaderController extends AsyncNotifier<ReaderViewState> {
     return settingsErrorCode == null;
   }
 
-  Future<List<SpeechSegment>> _compile(
+  static Future<List<SpeechSegment>> _compile(
+    MarkdownSpeechCompiler compiler,
     String markdown,
     CodeBlockPolicy codeBlockPolicy,
   ) {
-    return ref
-        .read(markdownSpeechCompilerProvider)
-        .compile(
-          markdown,
-          SpeechCompilationOptions(codeBlockPolicy: codeBlockPolicy),
-        );
+    return compiler.compile(
+      markdown,
+      SpeechCompilationOptions(codeBlockPolicy: codeBlockPolicy),
+    );
   }
 
   void _onPlaybackState(PlaybackState playback) {

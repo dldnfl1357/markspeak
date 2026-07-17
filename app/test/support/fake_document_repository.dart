@@ -28,8 +28,10 @@ final class FakeDocumentRepository implements DocumentRepository {
   Object? importError;
   Object? deleteError;
   Future<void>? listGate;
+  Future<void>? openGate;
   bool isClosed = false;
   int listCalls = 0;
+  int openCalls = 0;
   int _sequence = 0;
 
   @override
@@ -107,6 +109,11 @@ final class FakeDocumentRepository implements DocumentRepository {
 
   @override
   Future<OpenedDocument> openDocument(String documentId) async {
+    openCalls++;
+    final gate = openGate;
+    if (gate != null) {
+      await gate;
+    }
     if (openError case final error?) {
       throw error;
     }
