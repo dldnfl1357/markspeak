@@ -86,6 +86,10 @@ jobs:
 
       - name: Verify release configuration contracts
         run: |
+          bash -n \
+            scripts/setup-android-store-emulator.sh \
+            scripts/capture-android-store-screenshots.sh \
+            scripts/capture-ios-store-screenshots.sh
           bash scripts/test-release-contract.sh
           bash scripts/test-artifact-size.sh
           bash scripts/test-android-release-privacy.sh

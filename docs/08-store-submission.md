@@ -14,7 +14,7 @@
 - `scripts/generate-app-icons.swift`, `scripts/test-app-icon-assets.rb`: 플랫폼 및 App Store/Google Play listing 앱 아이콘 결정적 생성과 크기/alpha/catalog/용량 계약 검사
 - `scripts/generate-store-graphics.swift`, `scripts/test-store-graphics.rb`: Google Play feature graphic 결정적 생성과 크기/color/safe-area 계약 검사
 - `app/integration_test/store_screenshot_test.dart`, `app/test_driver/store_screenshot_driver.dart`: 합성 fixture 화면 재현과 실제 device PNG 회수
-- `scripts/capture-ios-store-screenshots.sh`, `scripts/normalize-store-screenshots.swift`, `scripts/test-store-screenshots.rb`: iOS 캡처, opaque RGB 정규화와 manifest/해상도/alpha 계약 검사
+- `scripts/setup-android-store-emulator.sh`, `scripts/capture-android-store-screenshots.sh`, `scripts/capture-ios-store-screenshots.sh`, `scripts/normalize-store-screenshots.swift`, `scripts/test-store-screenshots.rb`: 고정 Android AVD 준비, 두 플랫폼 캡처, opaque RGB 정규화와 manifest/해상도/alpha 계약 검사
 - `store/screenshots/`: platform별 screenshot 후보, 한국어 alt text와 fail-closed 승인 상태
 - `docs/index.html`: GitHub Pages용 제품/정책 진입점
 - `docs/privacy-policy.html`: 한국어·영어 공개 개인정보처리방침
@@ -106,15 +106,15 @@ App Store Connect의 현재 초안은 “No, we do not collect data from this ap
 
 | 순서 | 화면 | 보여 줄 가치 | 상태 |
 | ---: | --- | --- | --- |
-| 1 | 빈 문서 목록 | 시스템 파일 선택기로 시작 | iOS 후보 · Android 대기 |
-| 2 | 합성 문서 목록 | 최근 문서와 이어 듣기 | iOS 후보 · Android 대기 |
-| 3 | Markdown reader | 제목/목록 표시와 player bar | iOS 후보 · Android 대기 |
-| 4 | 음성/코드 설정 | 기기 음성, 속도, 코드 정책 | iOS 후보 · Android 대기 |
-| 5 | 개인정보 및 지원 | local-only 경계와 삭제 의미 | iOS 후보 · Android 대기 |
+| 1 | 빈 문서 목록 | 시스템 파일 선택기로 시작 | iOS 후보 · Android 후보 |
+| 2 | 합성 문서 목록 | 최근 문서와 이어 듣기 | iOS 후보 · Android 후보 |
+| 3 | Markdown reader | 제목/목록 표시와 player bar | iOS 후보 · Android 후보 |
+| 4 | 음성/코드 설정 | 기기 음성, 속도, 코드 정책 | iOS 후보 · Android 후보 |
+| 5 | 개인정보 및 지원 | local-only 경계와 삭제 의미 | iOS 후보 · Android 후보 |
 
 `store_screenshot_test.dart`는 production 앱에 demo mode를 추가하지 않고 provider override로 fake repository, fake TTS와 고정된 한국어 Markdown만 주입한다. host driver가 실제 Simulator/device에서 위 다섯 PNG를 회수하고, Swift 정규화기가 alpha 없는 sRGB RGB로 평탄화한다. `store/screenshots/manifest.json`이 파일 순서, platform, 한국어 alt text와 `pending`/`candidate`/`approved` 상태를 관리한다. 모든 platform 파일이 사람 검토까지 끝나기 전에는 `ready_for_submission: false`를 유지한다.
 
-현재 iOS 후보 5장은 iPhone 17 Pro Max Simulator에서 `1320x2868` portrait로 캡처했으며 크기·alpha 자동 검사와 육안 검수를 통과했다. debug fixture 후보이므로 실제 release candidate로 재캡처하기 전에는 `candidate`다. 로컬에 Android emulator system image가 없어 Android 1080x1920 후보는 `pending`이며 iOS 이미지를 Android 제출물로 재사용하지 않는다.
+현재 iOS 후보 5장은 iPhone 17 Pro Max Simulator에서 `1320x2868`, Android 후보 5장은 Android 15/API 35 Google APIs arm64 Pixel 2 Emulator에서 `1080x1920` portrait로 캡처했다. 두 세트 모두 opaque sRGB RGB 크기·hash 계약과 원본 해상도 육안 검수를 통과했다. Android 세트는 같은 AVD에서 두 번 캡처해 정규화 후 SHA-256이 동일함도 확인했다. debug fixture 후보이므로 실제 release candidate로 재캡처하기 전에는 `candidate`이며 한 플랫폼 이미지를 다른 store 제출물로 재사용하지 않는다.
 
 Apple은 iPhone 6.9-inch portrait에 `1260x2736`, `1290x2796`, `1320x2868`을 허용하고 screenshot alpha를 금지한다. Google Play는 최소 2장을 요구하며 app 추천 노출을 위해 최소 1080px의 9:16 portrait screenshot 4장 이상을 권장하고, opaque PNG/JPEG와 실제 앱 경험을 요구한다. 기준은 [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)과 [Google Play preview assets](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)이다.
 
