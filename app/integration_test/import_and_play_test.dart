@@ -21,7 +21,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'imports an external file, completes playback, persists progress, and deletes only the internal copy',
+    'imports an external file, restores progress after relaunch, completes playback, and deletes only the internal copy',
     (tester) async {
       final sourceRoot = await Directory.systemTemp.createTemp(
         'markspeak-integration-source-',
@@ -33,16 +33,10 @@ void main() {
       const markdown = '# 통합 테스트\n\n첫 문단을 읽습니다.';
       await sourceFile.writeAsString(markdown, flush: true);
 
-      final database = await DocumentDatabase.open(
-        path: p.join(applicationRoot.path, 'markspeak.sqlite3'),
-      );
-      final repository = LocalDocumentRepository(
-        metadataStore: database,
-        fileStore: IoDocumentFileStore(rootDirectory: applicationRoot),
-        idGenerator: () => 'integration-document',
-        clock: () => DateTime.utc(2026, 7, 17, 4),
-      );
+      var repository = await _openRepository(applicationRoot);
       addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
         await repository.close();
         if (await applicationRoot.exists()) {
           await applicationRoot.delete(recursive: true);
@@ -59,24 +53,18 @@ void main() {
           declaredSizeBytes: await sourceFile.length(),
         ),
       );
-      final engine = _FakeSpeechEngine();
+      final firstEngine = _FakeSpeechEngine();
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            documentRepositoryProvider.overrideWith((ref) async => repository),
-            documentPickerProvider.overrideWithValue(picker),
-            speechEngineFactoryProvider.overrideWithValue(() => engine),
-            readerPreferencesStoreProvider.overrideWithValue(
-              _MemoryReaderPreferencesStore(),
-            ),
-          ],
-          child: const MarkdownVoiceApp(),
-        ),
+        _testApp(repository: repository, picker: picker, engine: firstEngine),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('들을 문서를 가져와 보세요'), findsOneWidget);
       await tester.tap(find.byKey(const Key('import-document-empty')));
+      await _pumpUntil(
+        tester,
+        () => find.text('integration.md').evaluate().isNotEmpty,
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('integration.md'), findsOneWidget);
@@ -89,14 +77,47 @@ void main() {
       expect(await sourceFile.readAsString(), markdown);
 
       await tester.tap(find.byKey(const Key('playback-primary')));
-      await _pumpUntil(tester, () => engine.calls.length == 1);
-      expect(engine.calls.single.text, '통합 테스트');
+      await _pumpUntil(tester, () => firstEngine.calls.length == 1);
+      expect(firstEngine.calls.single.text, '통합 테스트');
 
-      engine.complete(engine.calls.single.id);
-      await _pumpUntil(tester, () => engine.calls.length == 2);
-      expect(engine.calls.last.text, '첫 문단을 읽습니다.');
+      firstEngine.complete(firstEngine.calls.single.id);
+      await _pumpUntil(tester, () => firstEngine.calls.length == 2);
+      expect(firstEngine.calls.last.text, '첫 문단을 읽습니다.');
+      final savedBeforeRelaunch = await repository.loadProgress(imported.id);
+      expect(savedBeforeRelaunch?.segmentIndex, 1);
+      expect(savedBeforeRelaunch?.completed, isFalse);
 
-      engine.complete(engine.calls.last.id);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpUntil(tester, () => firstEngine.isDisposed);
+      await repository.close();
+
+      repository = await _openRepository(applicationRoot);
+      final relaunchedEngine = _FakeSpeechEngine();
+      await tester.pumpWidget(
+        _testApp(
+          repository: repository,
+          picker: _NullDocumentPicker(),
+          engine: relaunchedEngine,
+        ),
+      );
+      await _pumpUntil(
+        tester,
+        () => find.text('integration.md').evaluate().isNotEmpty,
+      );
+
+      expect(find.textContaining('2번째 구간부터 이어 듣기'), findsOneWidget);
+      await tester.tap(find.text('integration.md'));
+      await _pumpUntil(
+        tester,
+        () => find.text('구간 2 / 2').evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('playback-primary')));
+      await _pumpUntil(tester, () => relaunchedEngine.calls.length == 1);
+      expect(relaunchedEngine.calls.single.text, '첫 문단을 읽습니다.');
+
+      relaunchedEngine.complete(relaunchedEngine.calls.single.id);
       await _pumpUntil(
         tester,
         () => find.text('처음부터 재생').evaluate().isNotEmpty,
@@ -129,6 +150,38 @@ void main() {
   );
 }
 
+Future<LocalDocumentRepository> _openRepository(
+  Directory applicationRoot,
+) async {
+  final database = await DocumentDatabase.open(
+    path: p.join(applicationRoot.path, 'markspeak.sqlite3'),
+  );
+  return LocalDocumentRepository(
+    metadataStore: database,
+    fileStore: IoDocumentFileStore(rootDirectory: applicationRoot),
+    idGenerator: () => 'integration-document',
+    clock: () => DateTime.utc(2026, 7, 17, 4),
+  );
+}
+
+Widget _testApp({
+  required LocalDocumentRepository repository,
+  required DocumentPicker picker,
+  required _FakeSpeechEngine engine,
+}) {
+  return ProviderScope(
+    overrides: [
+      documentRepositoryProvider.overrideWith((ref) async => repository),
+      documentPickerProvider.overrideWithValue(picker),
+      speechEngineFactoryProvider.overrideWithValue(() => engine),
+      readerPreferencesStoreProvider.overrideWithValue(
+        _MemoryReaderPreferencesStore(),
+      ),
+    ],
+    child: const MarkdownVoiceApp(),
+  );
+}
+
 Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
   for (var attempt = 0; attempt < 100; attempt++) {
     if (condition()) {
@@ -156,6 +209,11 @@ final class _SingleDocumentPicker implements DocumentPicker {
   }
 }
 
+final class _NullDocumentPicker implements DocumentPicker {
+  @override
+  Future<DocumentImportSource?> pickMarkdownDocument() async => null;
+}
+
 final class _MemoryReaderPreferencesStore implements ReaderPreferencesStore {
   ReaderPreferences _preferences = ReaderPreferences.defaults;
 
@@ -171,6 +229,7 @@ final class _MemoryReaderPreferencesStore implements ReaderPreferencesStore {
 final class _FakeSpeechEngine implements SpeechEngine {
   final calls = <SpeechUtterance>[];
   final _events = StreamController<SpeechEngineEvent>.broadcast(sync: true);
+  bool isDisposed = false;
 
   @override
   Stream<SpeechEngineEvent> get events => _events.stream;
@@ -183,7 +242,10 @@ final class _FakeSpeechEngine implements SpeechEngine {
   }
 
   @override
-  Future<void> dispose() => _events.close();
+  Future<void> dispose() async {
+    await _events.close();
+    isDisposed = true;
+  }
 
   @override
   Future<SpeechEngineCapabilities> getCapabilities() async {
