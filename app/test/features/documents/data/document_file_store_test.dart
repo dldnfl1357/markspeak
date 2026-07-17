@@ -23,7 +23,11 @@ void main() {
   test('atomic write leaves only the final relative file', () async {
     await store.writeAtomically('documents/id.md', const [1, 2, 3]);
 
-    expect(await store.read('documents/id.md'), [1, 2, 3]);
+    expect(await store.readBounded('documents/id.md', maximumBytes: 3), [
+      1,
+      2,
+      3,
+    ]);
     expect(await store.lengthIfExists('documents/id.md'), 3);
     expect(await store.lengthIfExists('documents/missing.md'), isNull);
     expect(
@@ -133,7 +137,10 @@ void main() {
     final link = Link(p.join(root.path, 'documents', 'id.md'));
     await link.create(outside.path, recursive: true);
 
-    await expectLater(store.read('documents/id.md'), _throwsUnsafeLocalPath());
+    await expectLater(
+      store.readBounded('documents/id.md', maximumBytes: 3),
+      _throwsUnsafeLocalPath(),
+    );
     await expectLater(
       store.lengthIfExists('documents/id.md'),
       _throwsUnsafeLocalPath(),
@@ -182,7 +189,11 @@ void main() {
       _throwsUnsafeLocalPath(),
     );
 
-    expect(await store.read('documents/id.md'), [1, 2, 3]);
+    expect(await store.readBounded('documents/id.md', maximumBytes: 3), [
+      1,
+      2,
+      3,
+    ]);
     expect(await File(p.join(outside.path, 'id.md.deleted')).exists(), isFalse);
   });
 
@@ -205,7 +216,7 @@ void main() {
 
     await store.replaceAtomically('documents/id.md', const [4, 5]);
 
-    expect(await store.read('documents/id.md'), [4, 5]);
+    expect(await store.readBounded('documents/id.md', maximumBytes: 2), [4, 5]);
     expect(
       await File(p.join(root.path, 'documents', 'id.md.part')).exists(),
       isFalse,
@@ -233,7 +244,11 @@ void main() {
       ),
     );
 
-    expect(await store.read('documents/id.md'), [1, 2, 3]);
+    expect(await store.readBounded('documents/id.md', maximumBytes: 3), [
+      1,
+      2,
+      3,
+    ]);
     expect(
       await File(p.join(root.path, 'documents', 'id.md.part')).exists(),
       isFalse,
@@ -264,6 +279,24 @@ void main() {
     expect(await destination.exists(), isFalse);
     expect(await File('${destination.path}.part').exists(), isFalse);
   });
+
+  test(
+    'bounded read rejects content beyond the requested byte limit',
+    () async {
+      await store.writeAtomically('documents/id.md', const [1, 2, 3, 4]);
+
+      await expectLater(
+        store.readBounded('documents/id.md', maximumBytes: 3),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'file_read_limit_exceeded',
+          ),
+        ),
+      );
+    },
+  );
 }
 
 Matcher _throwsUnsafeLocalPath() {
