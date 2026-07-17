@@ -43,6 +43,7 @@ jobs:
           bash scripts/test-artifact-size.sh
           bash scripts/test-android-release-privacy.sh
           ruby scripts/test-app-icon-assets.rb
+          ruby scripts/test-store-graphics.rb
           ruby scripts/test-store-metadata.rb
           ruby scripts/test-store-screenshots.rb
 
@@ -210,12 +211,15 @@ jobs:
       - name: Build unsigned iOS Simulator app
         run: flutter build ios --simulator --debug
 
-      - name: Verify deterministic app icon source and assets
+      - name: Verify deterministic store visual sources and assets
         run: |
           swiftc -typecheck ../scripts/generate-app-icons.swift
+          swiftc -typecheck ../scripts/generate-store-graphics.swift
           swiftc -typecheck ../scripts/normalize-store-screenshots.swift
           swift ../scripts/generate-app-icons.swift --output-root ..
+          swift ../scripts/generate-store-graphics.swift --output-root ..
           ruby ../scripts/test-app-icon-assets.rb
+          ruby ../scripts/test-store-graphics.rb
           ruby ../scripts/test-store-screenshots.rb
 
       - name: Verify iOS privacy manifests

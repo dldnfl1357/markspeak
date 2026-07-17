@@ -260,8 +260,9 @@ flutter build appbundle --debug
 - plugin 변경이면 Android/iOS 최소 1회 빌드
 - integration 흐름 변경이면 iOS Simulator에서 `integration_test/import_and_play_test.dart` 통과
 - screenshot 흐름이나 자산 변경이면 iOS Simulator에서 `integration_test/store_screenshot_test.dart`, `ruby scripts/test-store-screenshots.rb`를 통과하고 모든 candidate를 육안 확인
-- release 설정 변경이면 `bash scripts/check-android-release-signing.sh`, `bash scripts/test-release-contract.sh`, `bash scripts/test-artifact-size.sh`, `bash scripts/test-android-release-privacy.sh`, `ruby scripts/test-store-metadata.rb`, `ruby scripts/test-store-screenshots.rb`, `bundle exec fastlane lanes`, `bash scripts/test-fastlane-contract.sh` 통과. release AAB를 만들었으면 `bash scripts/check-android-artifact-size.sh <aab>`도 통과
+- release 설정 변경이면 `bash scripts/check-android-release-signing.sh`, `bash scripts/test-release-contract.sh`, `bash scripts/test-artifact-size.sh`, `bash scripts/test-android-release-privacy.sh`, `ruby scripts/test-store-graphics.rb`, `ruby scripts/test-store-metadata.rb`, `ruby scripts/test-store-screenshots.rb`, `bundle exec fastlane lanes`, `bash scripts/test-fastlane-contract.sh` 통과. release AAB를 만들었으면 `bash scripts/check-android-artifact-size.sh <aab>`도 통과
 - app icon 변경이면 `swiftc -typecheck scripts/generate-app-icons.swift`, `ruby scripts/test-app-icon-assets.rb`, Android와 iOS build를 통과하고 20px/원형/adaptive mask와 Google Play full-square/dynamic-mask preview를 육안 확인
+- store feature graphic 변경이면 `swiftc -typecheck scripts/generate-store-graphics.swift`, `ruby scripts/test-store-graphics.rb`를 통과하고 원본 및 Play Console preview에서 safe area·잘림·아이콘 중복을 육안 확인
 - iOS build/privacy 변경이면 macOS에서 `bash scripts/test-ios-app-privacy.sh`와 생성된 `Runner.app`에 대한 `bash scripts/check-ios-app-privacy.sh <app-bundle>` 통과
 - store 문구나 개인정보 동작 변경이면 앱 내 안내 test, 공개 HTML, `store/metadata.json`을 함께 갱신하고 제출 전 실제 binary/SDK 기준으로 설문을 다시 검토
 - 임시 TODO에 이슈 번호 또는 명확한 이유가 있음
