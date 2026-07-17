@@ -40,9 +40,11 @@ jobs:
       - name: Test release and repository contracts
         run: |
           bash -n \
+            scripts/measure-android-cold-start.sh \
             scripts/setup-android-store-emulator.sh \
             scripts/capture-android-store-screenshots.sh \
             scripts/capture-ios-store-screenshots.sh
+          ruby scripts/test-android-cold-start.rb
           bash scripts/test-release-contract.sh
           bash scripts/test-artifact-size.sh
           bash scripts/test-android-release-privacy.sh
