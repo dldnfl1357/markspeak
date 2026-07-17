@@ -25,6 +25,7 @@ Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS �
 - 문서 저장소는 최대 5 MiB, 엄격한 UTF-8과 NUL 검증, SHA-256 중복 판정, 원자적 내부 복사, 최근 정렬, 진행 복원, 외부 원본과 분리된 삭제 및 중단된 삭제 복구를 처리한다. 손상된 파생 progress는 문서를 유지한 채 처음부터 재생으로 폴백한다.
 - 문서 목록 controller는 동시 가져오기를 하나의 picker/import 작업으로 합치고, 폐기 뒤 상태 갱신과 느린 이전 load의 최신 목록 덮어쓰기를 차단한다.
 - reader controller는 초기 저장소·문서·설정·compile 대기 중 화면이 폐기되면 다음 I/O와 engine 생성을 중단하고 폐기된 provider를 다시 읽지 않는다.
+- reader 설정 다섯 값은 versioned payload 한 key로 저장해 다중 key 부분 적용을 막고, 기존 다중 key 설정은 업그레이드 호환용으로 읽는다.
 - Markdown compiler는 UTF-8 기준 1 MiB 이상 문서를 별도 Dart isolate에서 처리한다. CI는 합성 1 MiB 문서의 총 컴파일과 UI 이벤트 루프 지연 예산을 검사한다.
 - 앱 화면은 파일 가져오기·empty/loading/error 상태, 최근 문서와 진행 위치, Markdown 미리보기, 재생 바, 음성·속도·코드 설정, 시스템 다크 모드와 큰 글자 접근성을 제공한다.
 - 빈/채워진 문서 목록, 리더 light/dark, 설정과 개인정보 화면은 Flutter 접근성 지침의 label·Android/iOS tap target·text contrast 계약과 200% 글자 전체 흐름 테스트를 통과한다. 실제 TalkBack/VoiceOver와 앱 TTS 충돌 검증은 남아 있다.
