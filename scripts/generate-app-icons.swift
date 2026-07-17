@@ -14,7 +14,20 @@ private let accentColor = makeColor(0xFFC857)
 private struct IconTarget {
   let path: String
   let size: Int
-  let round: Bool
+}
+
+private enum IconCanvas {
+  case opaqueSquare
+  case alphaSquare
+  case alphaCircle
+
+  var usesAlpha: Bool {
+    self != .opaqueSquare
+  }
+
+  var clipsToCircle: Bool {
+    self == .alphaCircle
+  }
 }
 
 private func fail(_ message: String) -> Never {
@@ -105,15 +118,15 @@ private func drawMark(in context: CGContext, size: Int) {
   context.strokePath()
 }
 
-private func renderIcon(size: Int, round: Bool) -> CGImage {
-  let context = makeContext(size: size, alpha: round)
+private func renderIcon(size: Int, canvasStyle: IconCanvas) -> CGImage {
+  let context = makeContext(size: size, alpha: canvasStyle.usesAlpha)
   let canvas = CGRect(x: 0, y: 0, width: size, height: size)
-  if round {
+  if canvasStyle.clipsToCircle {
     context.clear(canvas)
   }
   context.translateBy(x: 0, y: CGFloat(size))
   context.scaleBy(x: 1, y: -1)
-  if round {
+  if canvasStyle.clipsToCircle {
     context.addEllipse(in: canvas)
     context.clip()
   }
@@ -150,21 +163,21 @@ private func writePNG(_ image: CGImage, to url: URL) {
 }
 
 private let iosTargets = [
-  IconTarget(path: "Icon-App-20x20@1x.png", size: 20, round: false),
-  IconTarget(path: "Icon-App-20x20@2x.png", size: 40, round: false),
-  IconTarget(path: "Icon-App-20x20@3x.png", size: 60, round: false),
-  IconTarget(path: "Icon-App-29x29@1x.png", size: 29, round: false),
-  IconTarget(path: "Icon-App-29x29@2x.png", size: 58, round: false),
-  IconTarget(path: "Icon-App-29x29@3x.png", size: 87, round: false),
-  IconTarget(path: "Icon-App-40x40@1x.png", size: 40, round: false),
-  IconTarget(path: "Icon-App-40x40@2x.png", size: 80, round: false),
-  IconTarget(path: "Icon-App-40x40@3x.png", size: 120, round: false),
-  IconTarget(path: "Icon-App-60x60@2x.png", size: 120, round: false),
-  IconTarget(path: "Icon-App-60x60@3x.png", size: 180, round: false),
-  IconTarget(path: "Icon-App-76x76@1x.png", size: 76, round: false),
-  IconTarget(path: "Icon-App-76x76@2x.png", size: 152, round: false),
-  IconTarget(path: "Icon-App-83.5x83.5@2x.png", size: 167, round: false),
-  IconTarget(path: "Icon-App-1024x1024@1x.png", size: 1024, round: false),
+  IconTarget(path: "Icon-App-20x20@1x.png", size: 20),
+  IconTarget(path: "Icon-App-20x20@2x.png", size: 40),
+  IconTarget(path: "Icon-App-20x20@3x.png", size: 60),
+  IconTarget(path: "Icon-App-29x29@1x.png", size: 29),
+  IconTarget(path: "Icon-App-29x29@2x.png", size: 58),
+  IconTarget(path: "Icon-App-29x29@3x.png", size: 87),
+  IconTarget(path: "Icon-App-40x40@1x.png", size: 40),
+  IconTarget(path: "Icon-App-40x40@2x.png", size: 80),
+  IconTarget(path: "Icon-App-40x40@3x.png", size: 120),
+  IconTarget(path: "Icon-App-60x60@2x.png", size: 120),
+  IconTarget(path: "Icon-App-60x60@3x.png", size: 180),
+  IconTarget(path: "Icon-App-76x76@1x.png", size: 76),
+  IconTarget(path: "Icon-App-76x76@2x.png", size: 152),
+  IconTarget(path: "Icon-App-83.5x83.5@2x.png", size: 167),
+  IconTarget(path: "Icon-App-1024x1024@1x.png", size: 1024),
 ]
 
 private let androidDensities: [(name: String, size: Int)] = [
@@ -205,7 +218,7 @@ let iosDirectory = outputRoot.appendingPathComponent(
 )
 for target in iosTargets {
   writePNG(
-    renderIcon(size: target.size, round: target.round),
+    renderIcon(size: target.size, canvasStyle: .opaqueSquare),
     to: iosDirectory.appendingPathComponent(target.path)
   )
 }
@@ -216,18 +229,23 @@ for density in androidDensities {
     isDirectory: true
   )
   writePNG(
-    renderIcon(size: density.size, round: false),
+    renderIcon(size: density.size, canvasStyle: .opaqueSquare),
     to: directory.appendingPathComponent("ic_launcher.png")
   )
   writePNG(
-    renderIcon(size: density.size, round: true),
+    renderIcon(size: density.size, canvasStyle: .alphaCircle),
     to: directory.appendingPathComponent("ic_launcher_round.png")
   )
 }
 
 writePNG(
-  renderIcon(size: 1024, round: false),
+  renderIcon(size: 1024, canvasStyle: .opaqueSquare),
   to: outputRoot.appendingPathComponent("store/assets/app-icon-1024.png")
+)
+
+writePNG(
+  renderIcon(size: 512, canvasStyle: .alphaSquare),
+  to: outputRoot.appendingPathComponent("store/assets/google-play-icon-512.png")
 )
 
 print("Generated MarkSpeak app icons from the deterministic CoreGraphics source.")

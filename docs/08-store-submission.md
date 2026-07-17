@@ -11,7 +11,7 @@
 - `scripts/check-android-release-privacy.sh`: release merged manifest의 package, permission, network security config, cleartext traffic allowlist 검사
 - `scripts/check-android-artifact-size.sh`: Android release AAB 기준선과 허용 증가량의 단일 진입점
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 검사
-- `scripts/generate-app-icons.swift`, `scripts/test-app-icon-assets.rb`: 플랫폼 앱 아이콘 결정적 생성과 크기/alpha/catalog 계약 검사
+- `scripts/generate-app-icons.swift`, `scripts/test-app-icon-assets.rb`: 플랫폼 및 App Store/Google Play listing 앱 아이콘 결정적 생성과 크기/alpha/catalog/용량 계약 검사
 - `app/integration_test/store_screenshot_test.dart`, `app/test_driver/store_screenshot_driver.dart`: 합성 fixture 화면 재현과 실제 device PNG 회수
 - `scripts/capture-ios-store-screenshots.sh`, `scripts/normalize-store-screenshots.swift`, `scripts/test-store-screenshots.rb`: iOS 캡처, opaque RGB 정규화와 manifest/해상도/alpha 계약 검사
 - `store/screenshots/`: platform별 screenshot 후보, 한국어 alt text와 fail-closed 승인 상태
@@ -117,9 +117,9 @@ App Store Connect의 현재 초안은 “No, we do not collect data from this ap
 
 Apple은 iPhone 6.9-inch portrait에 `1260x2736`, `1290x2796`, `1320x2868`을 허용하고 screenshot alpha를 금지한다. Google Play는 최소 2장을 요구하며 app 추천 노출을 위해 최소 1080px의 9:16 portrait screenshot 4장 이상을 권장하고, opaque PNG/JPEG와 실제 앱 경험을 요구한다. 기준은 [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)과 [Google Play preview assets](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)이다.
 
-앱 아이콘은 기본 Flutter 자산을 문서와 음성 파동을 결합한 MarkSpeak 자산으로 교체했다. 불투명 RGB 1024px store/iOS 원본, iOS 전체 크기, Android legacy·round raster, API 26 adaptive foreground/background와 API 33 monochrome layer를 제공한다. 모든 raster는 `scripts/generate-app-icons.swift` 한 소스에서 생성하고 `scripts/test-app-icon-assets.rb`가 크기, alpha, catalog와 manifest 연결을 검사한다.
+앱 아이콘은 기본 Flutter 자산을 문서와 음성 파동을 결합한 MarkSpeak 자산으로 교체했다. 불투명 RGB 1024px App Store/iOS 원본, 32-bit RGBA 512px Google Play listing 원본, iOS 전체 크기, Android legacy·round raster, API 26 adaptive foreground/background와 API 33 monochrome layer를 제공한다. 모든 raster는 `scripts/generate-app-icons.swift` 한 소스에서 생성하고 `scripts/test-app-icon-assets.rb`가 크기, color type, alpha, Play 1024KB 상한, catalog와 manifest 연결을 검사한다.
 
-Android 공식 지침에 맞춰 adaptive layer는 108dp이고 주요 도형은 중앙 66dp 안전 영역 안에 둔다. Apple용 원본은 1024x1024 정사각형 RGB이며 시스템 mask를 미리 그리지 않는다. 기준은 [Android adaptive icon](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive)과 [Apple app icon](https://developer.apple.com/design/human-interface-guidelines/app-icons/) 공식 문서다.
+Android 공식 지침에 맞춰 adaptive layer는 108dp이고 주요 도형은 중앙 66dp 안전 영역 안에 둔다. Apple용 원본은 1024×1024 정사각형 RGB이며 시스템 mask를 미리 그리지 않는다. Google Play 원본은 512×512 sRGB RGBA이고 모든 픽셀을 불투명한 full-square 배경으로 채운다. Play가 corner radius와 shadow를 동적으로 적용하므로 원본에는 둘 다 넣지 않는다. 기준은 [Android adaptive icon](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive), [Apple app icon](https://developer.apple.com/design/human-interface-guidelines/app-icons/), [Google Play preview assets](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)과 [Google Play icon design](https://developer.android.com/distribute/google-play/resources/icon-design-specifications) 공식 문서다.
 
 ## 7. Artifact 크기 회귀
 
@@ -136,7 +136,7 @@ Android 공식 지침에 맞춰 adaptive layer는 108dp이고 주요 도형은 �
 - [x] ko-KR store 문구와 필드 길이 자동 검사
 - [x] background/lock-screen 미보장 문구 포함
 - [x] release AAB 크기 기준선과 급증 차단 구현
-- [x] iOS/store 및 Android legacy·round·adaptive·monochrome 앱 아이콘 적용
+- [x] iOS/App Store, Google Play listing 및 Android legacy·round·adaptive·monochrome 앱 아이콘 적용
 - [x] 합성 fixture screenshot 재현·캡처·manifest 계약과 iOS 6.9-inch 후보 5장 준비
 - [ ] GitHub Pages 게시 및 두 URL 외부 HTTP 200 확인
 - [ ] Store developer entity와 privacy contact 최종 확정
