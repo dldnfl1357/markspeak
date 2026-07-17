@@ -12,7 +12,7 @@
 
 | 항목 | 현재 상태 |
 | --- | --- |
-| 최근 완료 구현 | `openDocument`가 본문 무결성과 progress를 모두 읽은 뒤에만 recency를 갱신하도록 side-effect 순서를 교정했다. progress backend read 실패 시 내부 파일·metadata·progress·최근 순서를 보존한다. |
+| 최근 완료 구현 | `ee2d26a`에서 `openDocument`가 본문 무결성과 progress를 모두 읽은 뒤에만 recency를 갱신하도록 side-effect 순서를 교정한 변경을 `work`에 병합했다. progress backend read 실패 시 내부 파일·metadata·progress·최근 순서를 보존한다. |
 | 자동 검증 기준선 | Dart 62개 파일 format 통과, `flutter analyze` 경고 없음, `flutter test` 153개 통과, Android debug AAB와 iOS Simulator debug 앱 빌드 통과다. |
 | 출시 상태 | MVP 기능과 로컬 자동 검증은 완료됐지만 원격 CI, 실제 Android/iOS 기기, 실제 서명·Internal/TestFlight 업로드는 아직 검증되지 않았다. |
 | 원격 차단 요인 | 2026-07-18 재확인한 GitHub CLI token scope는 `gist`, `read:org`, `repo`뿐이다. `.github/workflows/` push에 필요한 `workflow` scope가 없어 `origin/work`는 `373c367`에 머물러 있다. |
@@ -79,7 +79,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `bd17c02` bounded internal copy reads merge 이후 최종 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `ee2d26a` document open side-effect ordering merge 이후 최종 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -119,11 +119,12 @@
 | 내부 복사본 크기 사전 검사 커밋 | `eb70033` `fix(storage): preflight internal copy sizes` |
 | 손상 중복 복사본 재입력 복구 커밋 | `2fffd55` `fix(storage): repair corrupt duplicate copies` |
 | 내부 복사본 bounded read 커밋 | `66857ef` `fix(storage): bound internal copy reads` |
+| 문서 열기 side-effect 순서 커밋 | `ce73293` `fix(storage): defer recency until open reads complete` |
 | 2026-07-18 진행 체크포인트 커밋 | `b3c7d27` `docs(status): add July 18 progress checkpoint` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants, duplicate import copy recovery, repository initialization error safety, repository provider disposal safety, internal document copy integrity, internal copy size preflight, corrupt duplicate copy repair와 bounded internal copy read를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-18 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 최종 상태 문서 커밋까지 포함한 로컬 `work`는 119개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants, duplicate import copy recovery, repository initialization error safety, repository provider disposal safety, internal document copy integrity, internal copy size preflight, corrupt duplicate copy repair, bounded internal copy read와 document open side-effect ordering을 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-18 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 최종 상태 문서 커밋까지 포함한 로컬 `work`는 122개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -248,7 +249,7 @@
 | 내부 복사본 read-time 무결성 계약 | 누락 파일과 크기 변경·동일 길이 hash 변경·NUL 주입 3종을 `corrupt_document_copy`로 거부하고 metadata·progress·손상 파일·최근 열람 시각을 보존한다. 크기 변경은 byte read 전에 거부되고 hash/NUL 검증만 본문을 읽는 것을 fake store call count로 확인했다. 5 MiB 초과 변조본도 본문 read 0회로 거부하며 파일과 최근 열람 시각을 보존하는 repository unit 1개, 삭제 후 원본 재가져오기 안내 unit 1개가 통과했다. 수정 전 변경 본문이 정상 open되거나 oversized 본문을 먼저 메모리에 읽던 경로 확인 |
 | 내부 복사본 bounded read 계약 | file adapter가 요청 limit을 넘는 파일을 초과 감지용 1 byte에서 `file_read_limit_exceeded`로 중단하는 unit 1개, 길이 조회 직후 파일을 1 byte 늘리는 경합에서도 repository가 `corrupt_document_copy`로 정규화하고 metadata·progress·최근 열람 시각을 보존하는 unit 1개 통과. 수정 전 stat 뒤 커진 전체 파일이 unbounded `readAsBytes`에 도달하던 경로 확인 |
 | 문서 열기 side-effect ordering 계약 | 실제 SQLite delegate의 progress read 실패를 주입해 `updateLastOpenedAt` 0회, 내부 파일·metadata·progress·최근 열람 시각 보존을 repository unit 1개로 검증. 수정 전 실패한 open이 recency를 먼저 갱신하던 경로 확인 |
-| 2026-07-18 진행 문서 계약 | 내부 복사본 bounded read 최종본에서 Markdown 18개 링크·code fence·heading anchor, P0 요구사항 20개 추적성, Git 추적 경로 225개 중 text 184개의 민감정보·production logging 검사를 재실행해 통과 |
+| 2026-07-18 진행 문서 계약 | 문서 열기 side-effect ordering 최종본에서 Markdown 18개 링크·code fence·heading anchor, P0 요구사항 20개 추적성, Git 추적 경로 225개 중 text 184개의 민감정보·production logging 검사를 재실행해 통과 |
 | P0 요구사항 추적성 계약 | FR 12개·NFR 8개의 digest, ID 누락·중복·순서, 자동/수동 근거와 repository-local 경로 검사 통과 |
 | Markdown 문서 무결성 계약 | fixture를 제외한 Git Markdown 18개의 code fence·local link·heading anchor 통과. 임시 probe의 unclosed fence, missing file, missing anchor를 각각 의도대로 거부한 뒤 probe 제거 |
 | 민감정보·logging 계약 | 225개 Git 추적 경로 중 184개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
