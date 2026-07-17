@@ -38,7 +38,11 @@ jobs:
           bundler-cache: true
 
       - name: Test release input contracts
-        run: bash scripts/test-release-contract.sh
+        run: |
+          bash scripts/test-release-contract.sh
+          bash scripts/test-artifact-size.sh
+          bash scripts/test-android-release-privacy.sh
+          ruby scripts/test-store-metadata.rb
 
       - name: Parse fastlane configuration
         run: |
@@ -46,7 +50,7 @@ jobs:
           bash scripts/test-fastlane-contract.sh
 
   quality-and-android:
-    name: Quality and Android debug build
+    name: Quality and Android builds
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -98,6 +102,48 @@ jobs:
 
       - name: Build Android debug app bundle
         run: flutter build appbundle --debug
+
+      - name: Create ephemeral release signing material
+        run: |
+          keystore_path="$RUNNER_TEMP/size-check-upload.jks"
+          keytool -genkeypair \
+            -keystore "$keystore_path" \
+            -storepass size-check-password \
+            -keypass size-check-password \
+            -alias size-check \
+            -dname "CN=MarkSpeak CI Size Check" \
+            -keyalg RSA \
+            -validity 1 \
+            -noprompt
+          chmod 600 "$keystore_path"
+          echo "ANDROID_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
+
+      - name: Build Android release artifact for size regression
+        env:
+          ANDROID_KEYSTORE_PASSWORD: size-check-password
+          ANDROID_KEY_ALIAS: size-check
+          ANDROID_KEY_PASSWORD: size-check-password
+        run: |
+          cleanup_signing_material() {
+            if [[ -f "$ANDROID_KEYSTORE_PATH" ]]; then
+              unlink "$ANDROID_KEYSTORE_PATH"
+            fi
+          }
+          trap cleanup_signing_material EXIT
+          flutter build appbundle --release \
+            --build-name 1.0.0 \
+            --build-number 1
+
+      - name: Enforce Android release artifact size budget
+        run: >-
+          bash ../scripts/check-android-artifact-size.sh
+          build/app/outputs/bundle/release/app-release.aab
+
+      - name: Verify Android release privacy contract
+        run: |
+          manifest_path="$(find build/app/intermediates/merged_manifests/release -type f -name AndroidManifest.xml -print -quit)"
+          test -n "$manifest_path"
+          bash ../scripts/check-android-release-privacy.sh "$manifest_path"
 
   ios-simulator:
     name: iOS Simulator build
@@ -156,3 +202,10 @@ jobs:
 
       - name: Build unsigned iOS Simulator app
         run: flutter build ios --simulator --debug
+
+      - name: Verify iOS privacy manifests
+        run: |
+          bash ../scripts/test-ios-app-privacy.sh
+          bash ../scripts/check-ios-app-privacy.sh \
+            build/ios/iphonesimulator/Runner.app \
+            --allow-flutter-debug-network

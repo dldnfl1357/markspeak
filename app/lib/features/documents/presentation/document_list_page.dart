@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/presentation/error_messages.dart';
+import '../../about/presentation/privacy_and_support_page.dart';
+import '../../reader/presentation/reader_page.dart';
 import '../domain/document.dart';
 import 'document_list_controller.dart';
 import 'document_list_item.dart';
-import '../../reader/presentation/reader_page.dart';
 
 final class DocumentListPage extends ConsumerStatefulWidget {
   const DocumentListPage({super.key});
@@ -24,6 +25,12 @@ final class _DocumentListPageState extends ConsumerState<DocumentListPage> {
       appBar: AppBar(
         title: const Text('MarkSpeak'),
         actions: [
+          IconButton(
+            key: const Key('privacy-and-support'),
+            onPressed: _actionInProgress ? null : _openPrivacyAndSupport,
+            tooltip: '개인정보 및 지원',
+            icon: const Icon(Icons.info_outline_rounded),
+          ),
           IconButton(
             onPressed: _actionInProgress
                 ? null
@@ -74,6 +81,12 @@ final class _DocumentListPageState extends ConsumerState<DocumentListPage> {
               label: const Text('파일 가져오기'),
             )
           : null,
+    );
+  }
+
+  Future<void> _openPrivacyAndSupport() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (context) => const PrivacyAndSupportPage()),
     );
   }
 

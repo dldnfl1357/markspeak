@@ -262,9 +262,9 @@ end
 
 현재 구현은 `.github/workflows/ci.yml`이다. Pull request와 `work`/`main` push에서 Flutter 3.44.6, Java 17, Ruby 3.3.12를 고정하고 다음 세 job을 병렬로 실행한다.
 
-- Ubuntu 24.04 release configuration: lockfile fastlane parse, release input/fail-closed 계약 테스트
-- Ubuntu 24.04: format, analyze, test coverage, signing fail-closed 검사, debug AAB
-- macOS 15: 실제 SQLite/file adapter와 fake TTS를 사용한 iOS Simulator 통합 테스트, unsigned debug build
+- Ubuntu 24.04 release configuration: lockfile fastlane parse, release input/fail-closed, artifact 예산, Android privacy, store metadata 계약 테스트
+- Ubuntu 24.04: format, analyze, test coverage, signing fail-closed 검사, debug AAB, 일회용 키로 release AAB 크기와 merged manifest 권한 회귀 검사
+- macOS 15: 실제 SQLite/file adapter와 fake TTS를 사용한 iOS Simulator 통합 테스트, unsigned debug build, embedded privacy manifest 검사
 
 workflow 권한은 `contents: read`뿐이며 checkout credential을 남기지 않는다. 같은 PR의 이전 실행은 취소한다. 외부 action은 검증한 release의 전체 commit SHA로 고정한다.
 
@@ -310,11 +310,13 @@ jobs:
       - run: flutter build appbundle --debug
 ```
 
+실제 workflow는 위 앱 품질 단계 뒤에 `$RUNNER_TEMP`의 일회용 JKS로 release AAB를 만들고 `scripts/check-android-artifact-size.sh`를 실행한다. 공통 측정기는 `scripts/check-artifact-size.sh`이고 Android wrapper가 기준선과 허용 증가량의 단일 소스다. 이 키와 artifact는 크기 회귀 확인 전용이며 store upload에 사용하지 않고, keystore는 build step 종료 trap에서 제거한다. 생성된 Android merged manifest는 앱 전용 signature permission 외의 권한, 간접 network security config와 cleartext traffic을 거부한다. macOS job은 Debug 도구의 정확한 local-network 문구만 별도 허용하고 embedded privacy manifest의 tracking, collected data, tracking domain이 모두 비어 있는지 확인한다. beta archive는 Debug 예외 없이 다시 검사한다. release configuration job은 `store/metadata.json` 필드 길이와 개인정보/지원 페이지 및 앱 내 고지의 일치도 함께 검사한다.
+
 위 SHA는 주석의 release tag를 검증한 시점의 값이다. Dependabot이나 정기 점검으로 새 release를 검토하되 tag 문자열만으로 바꾸지 않는다.
 
 ## 10. 태그 기반 beta 배포
 
-현재 구현은 `.github/workflows/release-beta.yml`이다. tag가 `main`에 포함된 commit을 가리키는지 확인하고, strict stable SemVer와 store build-number 범위를 `scripts/release-contract.sh`로 재검증한다. 두 store job은 quality job이 모두 통과한 뒤에만 secret에 접근한다. 실제 upload key와 store 계정이 아직 연결되지 않았으므로 원격 업로드 성공은 미검증 상태다.
+현재 구현은 `.github/workflows/release-beta.yml`이다. tag가 `main`에 포함된 commit을 가리키는지 확인하고, strict stable SemVer와 store build-number 범위를 `scripts/release-contract.sh`로 재검증한다. 두 store job은 quality job이 모두 통과한 뒤에만 secret에 접근한다. Android signing secret은 build 단계에, Play service account JSON은 검증을 마친 artifact의 upload 단계에만 노출한다. Android upload 직전에는 동일한 release artifact 크기 예산을 다시 적용한다. 실제 upload key와 store 계정이 아직 연결되지 않았으므로 원격 업로드 성공은 미검증 상태다.
 
 trigger:
 
@@ -405,6 +407,10 @@ Android는 지정한 Internal version code 하나만 Production으로 승격한�
 - API key 실패: 권한을 넓히기 전에 만료/issuer/key ID/role/clock/signing을 확인
 
 upload artifact와 symbol 파일, source map 성격의 `split-debug-info`를 릴리스별로 보관하면 crash 분석에 도움이 된다. 보관 기간과 접근 권한을 정한다.
+
+Android release AAB의 비교 기준선은 52,133,909 bytes다. CI와 beta는 최대 5,242,880 bytes 증가까지만 허용하고 실제 값, 기준선, 최대값과 delta를 job summary에 기록한다. 이는 Play delivery size 제한이 아니라 NFR-007의 급격한 회귀 차단선이다. Flutter/engine/plugin 변경으로 예산을 의도적으로 넘기면 원인과 전후 값을 review한 뒤 `scripts/check-android-artifact-size.sh`의 기준선을 갱신한다.
+
+공개 개인정보처리방침·지원 페이지, ko-KR store 문구, privacy 답변 초안과 제출 전 체크리스트는 [스토어 제출 준비 기록](08-store-submission.md)에서 관리한다. `ready_for_submission: false`인 metadata나 외부 HTTP 200을 확인하지 않은 URL은 Console에 제출하지 않는다.
 
 ## 13. 자주 실패하는 지점
 

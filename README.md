@@ -26,6 +26,7 @@ Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS �
 - PR과 `work`/`main` push에서 format, analyze, test coverage, Android debug AAB, iOS Simulator 통합 테스트와 build를 검증하는 GitHub Actions CI가 들어 있다.
 - Android release 빌드는 upload key 설정이 완전할 때만 서명되며, 키 파일이나 값이 하나라도 없으면 debug key로 폴백하지 않고 실패한다.
 - stable SemVer tag는 검증·서명 뒤 Play Internal과 TestFlight로만 보내며, production workflow는 required reviewer, QA 확인, 정확한 store build 번호를 모두 요구하고 iOS 자동 공개를 금지한다. 실제 store 자격 증명 연결과 첫 업로드는 아직 남아 있다.
+- 앱 정보 화면과 정적 HTML에 개인정보·삭제·지원 경계를 제공하고 ko-KR store 문구 길이를 자동 검사한다. release AAB는 52,133,909-byte 기준선보다 5 MiB 넘게 증가하면 CI와 beta에서 차단한다.
 - Android applicationId와 iOS Bundle ID는 `com.woori.markspeak`로 확정했다.
 - Android Kotlin namespace와 iOS test bundle ID도 같은 식별자 계층으로 통일했다.
 - GitHub 저장소와 Actions 계정은 `dldnfl1357`을 사용한다.
@@ -53,6 +54,9 @@ flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
 ```bash
 bash scripts/check-android-release-signing.sh
 bash scripts/test-release-contract.sh
+bash scripts/test-artifact-size.sh
+bash scripts/test-android-release-privacy.sh
+ruby scripts/test-store-metadata.rb
 bundle exec fastlane lanes
 bash scripts/test-fastlane-contract.sh
 ```
@@ -66,6 +70,7 @@ bash scripts/test-fastlane-contract.sh
 5. [개발 순서와 완료 조건](docs/05-implementation-plan.md)
 6. [리스크 및 의사결정 기록](docs/06-risks-and-decisions.md)
 7. [개발 진행 현황](docs/07-development-status.md)
+8. [스토어 제출 준비 기록](docs/08-store-submission.md)
 
 AI 코딩 도구용 파일:
 

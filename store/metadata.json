@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "ready_for_submission": false,
+  "app": {
+    "name": "MarkSpeak",
+    "package_name": "com.woori.markspeak",
+    "privacy_policy_url": "https://dldnfl1357.github.io/markspeak/privacy-policy.html",
+    "support_url": "https://dldnfl1357.github.io/markspeak/support.html"
+  },
+  "google_play": {
+    "locales": {
+      "ko-KR": {
+        "app_name": "MarkSpeak",
+        "short_description": "Markdown 파일을 가져와 기기 음성으로 오프라인에서 들어보세요.",
+        "full_description": "MarkSpeak는 Markdown 문서를 화면으로만 읽는 대신 기기의 음성으로 들을 수 있게 도와줍니다.\n\n주요 기능\n• 시스템 파일 선택기에서 .md와 .markdown 파일 가져오기\n• 제목, 문단, 목록, 인용, 링크, 표를 듣기 좋은 순서로 변환\n• 코드 블록 건너뛰기 또는 원문 읽기 선택\n• 설치된 음성, 언어, 속도와 음높이 설정\n• 마지막으로 들은 위치를 기기에 저장하고 이어 듣기\n• 다크 모드와 큰 글자 지원\n\n개인정보 보호\n선택한 문서는 앱 전용 저장소에 복사되며 외부 원본은 수정하거나 삭제하지 않습니다. 계정, 광고, 분석 SDK, 자체 서버와 클라우드 TTS를 사용하지 않습니다. 문서와 재생 기록은 개발자에게 전송되지 않습니다.\n\nMarkSpeak는 가져온 문서를 포그라운드에서 재생하는 MVP입니다. 백그라운드와 잠금 화면 연속 재생은 보장하지 않습니다. 문서 동기화와 원본 자동 업데이트는 포함하지 않습니다."
+      }
+    }
+  },
+  "app_store": {
+    "locales": {
+      "ko-KR": {
+        "name": "MarkSpeak",
+        "subtitle": "Markdown을 오프라인으로 듣기",
+        "promotional_text": "Markdown 파일을 선택하고 기기 음성으로 들어보세요. 계정, 광고, 분석 SDK 없이 재생 위치까지 로컬에 저장합니다.",
+        "description": "MarkSpeak는 Markdown 문서를 화면으로만 읽는 대신 기기의 음성으로 들을 수 있게 도와줍니다.\n\n주요 기능\n• 시스템 파일 선택기에서 .md와 .markdown 파일 가져오기\n• 제목, 문단, 목록, 인용, 링크, 표를 듣기 좋은 순서로 변환\n• 코드 블록 건너뛰기 또는 원문 읽기 선택\n• 설치된 음성, 언어, 속도와 음높이 설정\n• 마지막으로 들은 위치를 기기에 저장하고 이어 듣기\n• 다크 모드와 큰 글자 지원\n\n개인정보 보호\n선택한 문서는 앱 전용 저장소에 복사되며 외부 원본은 수정하거나 삭제하지 않습니다. 계정, 광고, 분석 SDK, 자체 서버와 클라우드 TTS를 사용하지 않습니다. 문서와 재생 기록은 개발자에게 전송되지 않습니다.\n\nMarkSpeak는 가져온 문서를 포그라운드에서 재생하는 MVP입니다. 백그라운드와 잠금 화면 연속 재생은 보장하지 않습니다. 문서 동기화와 원본 자동 업데이트는 포함하지 않습니다.",
+        "keywords": "마크다운,문서,TTS,음성,읽기,오프라인"
+      }
+    }
+  },
+  "privacy_review": {
+    "draft_only": true,
+    "requires_binary_and_sdk_review_each_release": true,
+    "developer_collects_data": false,
+    "developer_shares_data": false,
+    "tracking": false,
+    "account_creation": false,
+    "notes": [
+      "User-selected Markdown is stored in app-owned local storage.",
+      "Text is passed to the operating-system TTS engine; engine and voice-download policies are platform controlled.",
+      "Device backup and the selected file provider may operate under the user's platform settings."
+    ]
+  },
+  "deferred_locales": {
+    "en-US": "Add only after the application user interface is localized and tested in English."
+  }
+}
