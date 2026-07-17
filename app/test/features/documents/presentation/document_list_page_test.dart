@@ -10,6 +10,38 @@ import '../../../support/fake_speech_engine.dart';
 import '../../../support/test_app.dart';
 
 void main() {
+  testWidgets(
+    'privacy and support notice is available without a network link',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        markspeakTestApp(
+          repository: FakeDocumentRepository(),
+          picker: QueueDocumentPicker(),
+          engine: FakeSpeechEngine(),
+          preferencesStore: MemoryReaderPreferencesStore(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('개인정보 및 지원'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('privacy-and-support')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('MarkSpeak 개인정보처리 안내'), findsOneWidget);
+      expect(find.textContaining('사용자 데이터를 수집하거나 전송하지 않습니다'), findsOneWidget);
+      expect(find.textContaining('외부 원본은 수정하거나 삭제하지 않습니다'), findsOneWidget);
+      expect(find.textContaining('운영체제 TTS 엔진'), findsOneWidget);
+      expect(
+        find.text('https://github.com/dldnfl1357/markspeak/issues'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('MarkSpeak 공개 지원 주소'), findsOneWidget);
+
+      semantics.dispose();
+    },
+  );
+
   testWidgets('empty library imports a Markdown file and opens the reader', (
     tester,
   ) async {

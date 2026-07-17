@@ -87,6 +87,9 @@ jobs:
       - name: Verify release configuration contracts
         run: |
           bash scripts/test-release-contract.sh
+          bash scripts/test-artifact-size.sh
+          bash scripts/test-android-release-privacy.sh
+          ruby scripts/test-store-metadata.rb
           bundle exec fastlane lanes
           bash scripts/test-fastlane-contract.sh
 
@@ -130,20 +133,18 @@ jobs:
           ruby-version: ${{ env.RUBY_VERSION }}
           bundler-cache: true
 
-      - name: Validate Android secrets and restore upload keystore
+      - name: Validate Android signing secrets and restore upload keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           required_names=(
             ANDROID_KEYSTORE_BASE64
             ANDROID_KEYSTORE_PASSWORD
             ANDROID_KEY_ALIAS
             ANDROID_KEY_PASSWORD
-            PLAY_SERVICE_ACCOUNT_JSON
           )
           for name in "${required_names[@]}"; do
             if [[ -z "${!name}" ]]; then
@@ -170,10 +171,26 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: >-
-          flutter build appbundle --release
-          --build-name "${{ needs.quality.outputs.version }}"
-          --build-number "${{ needs.quality.outputs.build_number }}"
+        run: |
+          cleanup_signing_material() {
+            if [[ -f "$ANDROID_KEYSTORE_PATH" ]]; then
+              unlink "$ANDROID_KEYSTORE_PATH"
+            fi
+          }
+          trap cleanup_signing_material EXIT
+          flutter build appbundle --release \
+            --build-name "${{ needs.quality.outputs.version }}" \
+            --build-number "${{ needs.quality.outputs.build_number }}"
+
+      - name: Verify signed Android artifact
+        env:
+          ANDROID_AAB_PATH: ${{ github.workspace }}/app/build/app/outputs/bundle/release/app-release.aab
+        run: |
+          test -s "$ANDROID_AAB_PATH"
+          manifest_path="$(find "$GITHUB_WORKSPACE/app/build/app/intermediates/merged_manifests/release" -type f -name AndroidManifest.xml -print -quit)"
+          test -n "$manifest_path"
+          bash scripts/check-android-release-privacy.sh "$manifest_path"
+          bash scripts/check-android-artifact-size.sh "$ANDROID_AAB_PATH"
 
       - name: Upload Android App Bundle to Internal
         env:
@@ -181,6 +198,7 @@ jobs:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           test -s "$ANDROID_AAB_PATH"
+          test -n "$PLAY_SERVICE_ACCOUNT_JSON"
           bundle exec fastlane android internal
 
   ios-testflight:
@@ -243,6 +261,13 @@ jobs:
           flutter test integration_test/import_and_play_test.dart
           -d "${{ steps.ios-simulator.outputs.device_id }}"
 
+      - name: Verify iOS privacy manifests
+        run: |
+          bash scripts/test-ios-app-privacy.sh
+          bash scripts/check-ios-app-privacy.sh \
+            app/build/ios/iphonesimulator/Runner.app \
+            --allow-flutter-debug-network
+
       - name: Validate iOS release variables and secrets
         env:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
@@ -283,6 +308,11 @@ jobs:
           --build-name "${{ needs.quality.outputs.version }}"
           --build-number "${{ needs.quality.outputs.build_number }}"
           --export-options-plist ios/ExportOptions.plist
+
+      - name: Verify archived iOS release privacy contracts
+        run: >-
+          bash scripts/check-ios-app-privacy.sh
+          app/build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
 
       - name: Locate signed IPA
         run: |
