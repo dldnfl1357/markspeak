@@ -55,9 +55,10 @@ final class IoDocumentFileStore implements DocumentFileStore {
 
   @override
   Future<void> writeAtomically(String relativePath, List<int> bytes) async {
-    final destination = File(_resolve(relativePath));
-    final temporary = File('${destination.path}.part');
+    File? temporary;
     try {
+      final destination = File(await _resolve(relativePath));
+      temporary = File(await _resolve('$relativePath.part'));
       await destination.parent.create(recursive: true);
       if (await destination.exists() ||
           await Directory(destination.path).exists()) {
@@ -69,10 +70,14 @@ final class IoDocumentFileStore implements DocumentFileStore {
       await temporary.writeAsBytes(bytes, flush: true);
       await _moveFileOperation(temporary, destination.path);
     } on DocumentFailure {
-      await _deleteIfPresent(temporary);
+      if (temporary != null) {
+        await _deleteIfPresent(temporary);
+      }
       rethrow;
     } catch (_) {
-      await _deleteIfPresent(temporary);
+      if (temporary != null) {
+        await _deleteIfPresent(temporary);
+      }
       throw const DocumentStorageFailure('file_write_failed');
     }
   }
@@ -80,7 +85,7 @@ final class IoDocumentFileStore implements DocumentFileStore {
   @override
   Future<List<int>> read(String relativePath) async {
     try {
-      return await File(_resolve(relativePath)).readAsBytes();
+      return await File(await _resolve(relativePath)).readAsBytes();
     } on DocumentFailure {
       rethrow;
     } catch (_) {
@@ -91,7 +96,7 @@ final class IoDocumentFileStore implements DocumentFileStore {
   @override
   Future<bool> exists(String relativePath) async {
     try {
-      return File(_resolve(relativePath)).exists();
+      return File(await _resolve(relativePath)).exists();
     } on DocumentFailure {
       rethrow;
     } catch (_) {
@@ -101,8 +106,8 @@ final class IoDocumentFileStore implements DocumentFileStore {
 
   @override
   Future<List<StagedDocumentDeletion>> listStagedDeletions() async {
-    final trash = Directory(_resolve('.trash'));
     try {
+      final trash = Directory(await _resolve('.trash'));
       if (!await trash.exists()) {
         return const [];
       }
@@ -144,13 +149,13 @@ final class IoDocumentFileStore implements DocumentFileStore {
 
   @override
   Future<StagedDocumentDeletion> stageDelete(String relativePath) async {
-    final original = File(_resolve(relativePath));
     final stagedRelativePath = p.posix.join(
       '.trash',
       '${p.posix.basename(relativePath)}.deleted',
     );
-    final staged = File(_resolve(stagedRelativePath));
     try {
+      final original = File(await _resolve(relativePath));
+      final staged = File(await _resolve(stagedRelativePath));
       if (!await original.exists()) {
         return StagedDocumentDeletion(
           originalRelativePath: relativePath,
@@ -179,7 +184,7 @@ final class IoDocumentFileStore implements DocumentFileStore {
       return;
     }
     try {
-      await _deleteIfPresent(File(_resolve(deletion.stagedRelativePath)));
+      await _deleteIfPresent(File(await _resolve(deletion.stagedRelativePath)));
     } on DocumentFailure {
       rethrow;
     } catch (_) {
@@ -192,9 +197,9 @@ final class IoDocumentFileStore implements DocumentFileStore {
     if (!deletion.fileExisted) {
       return;
     }
-    final original = File(_resolve(deletion.originalRelativePath));
-    final staged = File(_resolve(deletion.stagedRelativePath));
     try {
+      final original = File(await _resolve(deletion.originalRelativePath));
+      final staged = File(await _resolve(deletion.stagedRelativePath));
       if (!await staged.exists()) {
         throw const DocumentStorageFailure('file_delete_rollback_missing');
       }
@@ -210,7 +215,7 @@ final class IoDocumentFileStore implements DocumentFileStore {
     }
   }
 
-  String _resolve(String relativePath) {
+  Future<String> _resolve(String relativePath) async {
     final portablePath = relativePath.replaceAll('\\', '/');
     final normalized = p.posix.normalize(portablePath);
     if (normalized == '.' ||
@@ -224,6 +229,15 @@ final class IoDocumentFileStore implements DocumentFileStore {
     final candidate = p.joinAll([root, ...p.posix.split(normalized)]);
     if (!p.isWithin(root, candidate)) {
       throw const DocumentStorageFailure('unsafe_local_path');
+    }
+
+    var current = root;
+    for (final component in p.posix.split(normalized)) {
+      current = p.join(current, component);
+      final type = await FileSystemEntity.type(current, followLinks: false);
+      if (type == FileSystemEntityType.link) {
+        throw const DocumentStorageFailure('unsafe_local_path');
+      }
     }
     return candidate;
   }
