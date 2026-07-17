@@ -27,7 +27,7 @@ Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS �
 - Android release 빌드는 upload key 설정이 완전할 때만 서명되며, 키 파일이나 값이 하나라도 없으면 debug key로 폴백하지 않고 실패한다.
 - stable SemVer tag는 검증·서명 뒤 Play Internal과 TestFlight로만 보내며, production workflow는 required reviewer, QA 확인, 정확한 store build 번호를 모두 요구하고 iOS 자동 공개를 금지한다. 실제 store 자격 증명 연결과 첫 업로드는 아직 남아 있다.
 - 앱 정보 화면과 정적 HTML에 개인정보·삭제·지원 경계를 제공하고 ko-KR store 문구 길이를 자동 검사한다. release AAB는 52,133,909-byte 기준선보다 5 MiB 넘게 증가하면 CI와 beta에서 차단한다.
-- 문서와 음성 파동을 결합한 불투명 1024px store/iOS 아이콘, Android legacy·round·adaptive·monochrome 아이콘을 의존성 없는 결정적 생성기와 자산 계약으로 관리한다.
+- 문서와 음성 파동을 결합한 1024px App Store/iOS RGB 아이콘, 512px Google Play RGBA listing 아이콘, Android legacy·round·adaptive·monochrome 아이콘을 의존성 없는 결정적 생성기와 자산 계약으로 관리한다.
 - 합성 Markdown fixture만 사용하는 screenshot integration test와 host driver가 빈 목록, 문서 목록, reader, 읽기 설정, 개인정보 화면을 재현한다. iOS 6.9-inch 후보는 생성됐고 Android 1080x1920 후보와 실제 RC 승인은 남아 있다.
 - Android applicationId와 iOS Bundle ID는 `com.woori.markspeak`로 확정했다.
 - Android Kotlin namespace와 iOS test bundle ID도 같은 식별자 계층으로 통일했다.
