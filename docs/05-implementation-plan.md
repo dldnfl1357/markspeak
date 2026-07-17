@@ -94,7 +94,7 @@
 
 ## Milestone 4. Reader UI
 
-현재 상태: 문서 목록과 reader UI를 구현했고, 통합 테스트가 외부 원본을 보존한 import, production preferences adapter를 통한 코드 읽기 정책 저장, fake TTS 진행 저장, 앱 트리 폐기와 SQLite 재개방 뒤 설정·다음 구간 복원, 완료와 앱 내부 복사 삭제까지 검증한다. 설정 적용 중 reader가 dispose되면 각 비동기 경계에서 현재 session을 확인해 폐기된 notifier state를 쓰지 않고 취소하며 engine을 정리한다. 이 흐름은 Android Emulator와 iOS Simulator에서 통과했으며 실제 OS 프로세스 종료는 릴리스 기기 수동 gate로 유지한다. 빈/채워진 목록, reader light/dark, 설정, 개인정보 화면은 자동 label·tap target·contrast 지침과 200% 글자 전체 흐름을 통과한다. 실제 TTS와 TalkBack/VoiceOver 검증은 남아 있다.
+현재 상태: 문서 목록과 reader UI를 구현했고, 통합 테스트가 외부 원본을 보존한 import, production preferences adapter를 통한 코드 읽기 정책 저장, fake TTS 진행 저장, 앱 트리 폐기와 SQLite 재개방 뒤 설정·다음 구간 복원, 완료와 앱 내부 복사 삭제까지 검증한다. 설정 적용 중 reader가 dispose되면 각 비동기 경계에서 현재 session을 확인해 폐기된 notifier state를 쓰지 않고 취소하며 engine을 정리한다. 문서 목록 controller는 동시 import를 한 작업으로 합치고, dispose 뒤 상태 갱신을 중단하며, generation으로 느린 초기/이전 목록 load가 최신 snapshot을 덮어쓰지 못하게 한다. 이 흐름은 Android Emulator와 iOS Simulator에서 통과했으며 실제 OS 프로세스 종료는 릴리스 기기 수동 gate로 유지한다. 빈/채워진 목록, reader light/dark, 설정, 개인정보 화면은 자동 label·tap target·contrast 지침과 200% 글자 전체 흐름을 통과한다. 실제 TTS와 TalkBack/VoiceOver 검증은 남아 있다.
 
 작업:
 

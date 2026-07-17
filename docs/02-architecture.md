@@ -236,6 +236,10 @@ sequenceDiagram
 
 DB 저장이 실패하면 새로 만든 앱 내부 파일을 정리한다. 반대로 파일 복사가 끝나기 전에 DB row를 만들지 않는다.
 
+presentation의 `DocumentListController`는 파일 선택부터 import와 목록 재조회까지 진행 중인 가져오기 작업 하나를 공유한다. 동시에 들어온 가져오기 요청이 시스템 선택기를 중복 실행하거나 같은 source를 두 번 소비하면 안 된다. 초기 로드, 명시적 새로고침과 mutation 뒤 재조회에는 요청 시점의 단조 증가 generation을 부여하고, 가장 최신인 로드만 notifier state를 갱신한다. 초기 provider build가 더 최신인 로드보다 늦게 끝나면 최신 로드 결과를 따라가야 하며 이전 snapshot으로 되돌리면 안 된다.
+
+controller는 repository와 picker 참조를 첫 `await` 전에 확보한다. picker나 저장소 호출이 이미 시작된 뒤 화면/provider가 dispose될 수 있으므로 완료 뒤 `ref.mounted`를 확인하고, 폐기된 notifier에는 data/error state를 쓰지 않는다. 최신 목록 재조회가 실패하면 loading에 머물지 않고 명시적 error state를 게시한다. 파일·DB 원자성과 명령 직렬화의 소유권은 계속 repository에 있으며 presentation은 이를 중복 구현하지 않는다.
+
 ### 5.2 문서 열기와 재생
 
 1. repository가 문서 내용과 저장된 진행 위치를 가져온다.

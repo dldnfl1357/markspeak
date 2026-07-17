@@ -116,7 +116,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 
 | 계층 | 대상 | 실행 빈도 |
 | --- | --- | --- |
-| 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산, 설정·정지 실패 뒤 제어 차단/재준비, foreground 이탈 pause/no-auto-resume, 설정 저장 중 controller dispose 취소와 engine 정리 | 모든 PR |
+| 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산, 설정·정지 실패 뒤 제어 차단/재준비, foreground 이탈 pause/no-auto-resume, 설정 저장 중 reader controller dispose 취소와 engine 정리, 문서 목록 controller의 중복 import·stale load·dispose 경합 | 모든 PR |
 | repository unit | fake filesystem/DB를 사용한 import, delete, progress | 모든 PR |
 | widget | 문서 목록, reader, player control, 설정 실패 뒤 비활성화/설정 재적용 복구, Flutter lifecycle의 pause/no-auto-resume, 오류/빈 상태, 접근성 | 모든 PR |
 | integration | 외부 파일 가져오기 → 내부 복사/SQLite → 실제 preferences adapter로 code 정책 저장 → fake engine 재생/진행 저장 → 앱 트리 폐기·DB 재개방 → 설정·다음 구간 복원/완료 → 내부 복사 삭제 | 모든 PR의 iOS Simulator |
@@ -167,6 +167,13 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 - DB transaction 실패 시 고아 파일 정리
 - 삭제는 앱 내부 복사본만 대상으로 함
 - invalid UTF-8, NUL byte, 크기 제한
+
+### 5.5 문서 목록 controller 필수 테스트
+
+- 동시에 시작한 import 요청은 진행 중인 작업을 공유하고 시스템 picker를 한 번만 호출
+- picker 대기 중 provider를 dispose해도 선택이 끝난 뒤 폐기된 notifier state를 갱신하지 않음
+- 느린 초기 load나 이전 reload가 더 최신인 목록 snapshot을 덮어쓰지 않음
+- import/delete 뒤 최신 목록 재조회가 실패하면 loading에 고착되지 않고 error state 게시
 
 ## 6. Fake와 platform 검증
 
