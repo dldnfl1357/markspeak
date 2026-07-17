@@ -213,7 +213,13 @@ flutter test \
 | 시나리오 | Android | iOS | 기대 결과 |
 | --- | --- | --- | --- |
 | 첫 설치/권한 | 실제 기기 | 실제 기기 | 불필요한 전체 저장소 권한을 요구하지 않음 |
+| 콜드 스타트 5회 | 중급 실제 기기 | 중급 실제 기기 | 앱 아이콘 실행부터 문서 목록 표시까지 median·최악값을 기록하고 2초 목표와 비교 |
 | 로컬/클라우드 공급자 파일 선택 | Files | Files/iCloud Drive | 선택한 파일을 가져옴 |
+| 내부 문서 삭제 | 원본 provider에서 재확인 | 원본 provider에서 재확인 | 앱 내부 복사·metadata·progress만 삭제되고 외부 원본은 유지 |
+| 최근 문서/진행 표시 | 실제 기기 | 실제 기기 | 제목·시각·파일 크기·이어 들을 위치가 맞고 최근 문서가 위에 표시 |
+| Markdown 구조와 code 청취 | headings/list/link/image/code/table fixture | 같은 fixture | 화면 구조와 발화 순서가 정책과 일치하고 code 설정 변경이 반영 |
+| 5 MiB 문서 가져오기 | 저사양 실제 기기 | 저사양 실제 기기 | 종료·ANR 없이 reader가 열리고 import-to-first-speech와 peak memory 기록 |
+| 한국어/영어 오프라인 TTS | 실제 기기 | 실제 기기 | 비네트워크 음성을 명시 선택해 두 언어가 들리고 completion callback 수신 |
 | 30분 연속 한국어 재생 | 실제 기기 | 실제 기기 | 크래시·중복 발화 없음 |
 | 앱 전환 | 실제 기기 | 실제 기기 | MVP 정책에 맞게 일관된 상태 표시 |
 | 프로세스 종료 후 재실행 | 실제 기기 | 실제 기기 | 마지막 완료 세그먼트 복원 |
@@ -221,6 +227,8 @@ flutter test \
 | 다크 모드/큰 글자 | 실제 기기 | 실제 기기 | 잘림 없이 핵심 제어 가능 |
 | 화면 리더 | TalkBack | VoiceOver | 버튼 목적과 상태를 읽음 |
 | 오프라인 | 비행기 모드 | 비행기 모드 | 가져온 문서 재생 가능 |
+| 지원 최소 OS 설치 | release branch 최소 Android | release branch 최소 iOS | 설치·실행·파일 선택·reader 진입 성공, 정확한 최소 버전 기록 |
+| release privacy 재검토 | release AAB와 merged manifest | archive와 embedded framework | 권한·SDK·전송·Store 설문이 실제 artifact와 일치 |
 
 ## 8. 성능과 관측
 
@@ -300,11 +308,12 @@ flutter build appbundle --debug
 - plugin 변경이면 Android/iOS 최소 1회 빌드
 - integration 흐름 변경이면 iOS Simulator에서 `integration_test/import_and_play_test.dart` 통과
 - screenshot 흐름이나 자산 변경이면 iOS Simulator 또는 전용 Android 15 Pixel 2 AVD에서 `integration_test/store_screenshot_test.dart`, `ruby scripts/test-store-screenshots.rb`를 통과하고 모든 candidate를 원본 해상도로 육안 확인
-- release 설정 변경이면 `bash scripts/check-android-release-signing.sh`, `bash scripts/test-release-contract.sh`, `bash scripts/test-artifact-size.sh`, `bash scripts/test-android-release-privacy.sh`, `ruby scripts/test-store-graphics.rb`, `ruby scripts/test-store-metadata.rb`, `ruby scripts/test-store-screenshots.rb`, `bundle exec fastlane lanes`, `bash scripts/test-fastlane-contract.sh` 통과. release AAB를 만들었으면 `bash scripts/check-android-artifact-size.sh <aab>`도 통과
+- release 설정 변경이면 `bash scripts/check-android-release-signing.sh`, `bash scripts/test-release-contract.sh`, `bash scripts/test-artifact-size.sh`, `bash scripts/test-android-release-privacy.sh`, `ruby scripts/test-store-graphics.rb`, `ruby scripts/test-store-metadata.rb`, `ruby scripts/test-store-screenshots.rb`, `ruby scripts/test-requirement-traceability.rb`, `ruby scripts/test-sensitive-files.rb`, `bundle exec fastlane lanes`, `bash scripts/test-fastlane-contract.sh` 통과. release AAB를 만들었으면 `bash scripts/check-android-artifact-size.sh <aab>`도 통과
 - app icon 변경이면 `swiftc -typecheck scripts/generate-app-icons.swift`, `ruby scripts/test-app-icon-assets.rb`, Android와 iOS build를 통과하고 20px/원형/adaptive mask와 Google Play full-square/dynamic-mask preview를 육안 확인
 - store feature graphic 변경이면 `swiftc -typecheck scripts/generate-store-graphics.swift`, `ruby scripts/test-store-graphics.rb`를 통과하고 원본 및 Play Console preview에서 safe area·잘림·아이콘 중복을 육안 확인
 - iOS build/privacy 변경이면 macOS에서 `bash scripts/test-ios-app-privacy.sh`와 생성된 `Runner.app`에 대한 `bash scripts/check-ios-app-privacy.sh <app-bundle>` 통과
 - store 문구나 개인정보 동작 변경이면 앱 내 안내 test, 공개 HTML, `store/metadata.json`을 함께 갱신하고 제출 전 실제 binary/SDK 기준으로 설문을 다시 검토
+- P0 요구사항이나 검증 근거를 바꾸면 `docs/09-requirement-traceability.md`의 전체 매핑과 digest를 검토
 - 임시 TODO에 이슈 번호 또는 명확한 이유가 있음
 - secret, keystore, `.p8`, `.p12`, provisioning profile이 Git에 없음
 

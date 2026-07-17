@@ -146,7 +146,7 @@
 
 ## 최종 Definition of Done
 
-- [ ] P0 요구사항이 테스트 또는 수동 QA 항목에 연결됨
+- [x] P0 요구사항이 테스트 또는 수동 QA 항목에 연결됨
 - [ ] Android/iOS release build 성공
 - [ ] 모든 자동 테스트와 analyze 통과
 - [ ] 실제 기기에서 한국어/영어 읽기 성공

@@ -7,7 +7,15 @@ app/android/keystore/
 *.keystore
 *.p8
 *.p12
+*.pfx
 *.mobileprovision
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*service_account*.json
+.env
+.env.*
+!.env.example
 
 # Local Ruby and fastlane output
 .bundle/
