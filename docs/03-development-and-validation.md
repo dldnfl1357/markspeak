@@ -257,7 +257,7 @@ flutter build appbundle --debug
 - 사용자 동작이나 설계가 바뀌면 docs도 갱신
 - plugin 변경이면 Android/iOS 최소 1회 빌드
 - integration 흐름 변경이면 iOS Simulator에서 `integration_test/import_and_play_test.dart` 통과
-- release 설정 변경이면 `bash scripts/check-android-release-signing.sh` 통과
+- release 설정 변경이면 `bash scripts/check-android-release-signing.sh`, `bash scripts/test-release-contract.sh`, `bundle exec fastlane lanes`, `bash scripts/test-fastlane-contract.sh` 통과
 - 임시 TODO에 이슈 번호 또는 명확한 이유가 있음
 - secret, keystore, `.p8`, `.p12`, provisioning profile이 Git에 없음
 

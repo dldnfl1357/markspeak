@@ -118,6 +118,34 @@
 - 파일 선택기에서 공급자별 호환 문제가 실제 기기 검증으로 발견될 때
 - 현재 adapter 계약으로 제공할 수 없는 persistent URI 접근이 제품 요구사항이 될 때
 
+## ADR-007. Store 자동화는 잠긴 Fastlane을 사용
+
+상태: 채택
+
+결정:
+
+- Fastlane 2.237.0과 모든 전이 gem을 `Gemfile.lock`의 checksum까지 고정해 CI/release 도구로만 사용한다.
+- Android upload와 track 승격은 Linux runner, iOS signing과 TestFlight/App Store 제출은 macOS runner에서 실행한다.
+- Fastlane 사용 통계와 update check를 끄고, store credential은 필요한 step에만 주입한다.
+
+이유와 대안:
+
+- Google Play Developer API와 App Store Connect signing/upload 흐름을 각각 직접 구현하면 인증, 재시도, build 선택, 정책 변경 대응을 자체 유지해야 한다.
+- 수동 업로드만 사용하면 검증한 build 번호와 실제 승격 대상을 자동으로 묶기 어렵다.
+- Fastlane은 Android/iOS store 흐름을 모두 지원하고 MIT license이며, 검토일 기준 유지보수되는 stable release가 있다.
+
+개인정보와 배포 영향:
+
+- Ruby gem은 개발/CI에서만 실행되며 Flutter 앱 artifact나 사용자 기기에 포함되지 않는다.
+- 문서 본문, 파일명, 외부 원본 경로를 Fastlane에 전달하지 않는다. 서명된 AAB/IPA, 고정 앱 식별자, release version/build 번호, store가 요구하는 credential만 공식 store API 또는 readonly signing repository로 전송한다.
+- 앱 권한, native privacy manifest, 런타임 네트워크 동작은 바뀌지 않는다.
+
+재검토 조건:
+
+- Fastlane 또는 전이 의존성에 해결되지 않은 보안 취약점이나 라이선스 변경이 생길 때
+- Store 공식 도구가 같은 fail-closed 계약과 양 플랫폼 자동화를 더 작은 의존성으로 제공할 때
+- 잠긴 Ruby/Fastlane 조합이 지원 runner에서 더 이상 실행되지 않을 때
+
 ## 주요 리스크 표
 
 | 리스크 | 가능성 | 영향 | 대응 |

@@ -25,6 +25,7 @@ Markdown 파일을 가져와 기기의 내장 TTS로 읽어 주는 Android/iOS �
 - 앱 화면은 파일 가져오기·empty/loading/error 상태, 최근 문서와 진행 위치, Markdown 미리보기, 재생 바, 음성·속도·코드 설정, 시스템 다크 모드와 큰 글자 접근성을 제공한다.
 - PR과 `work`/`main` push에서 format, analyze, test coverage, Android debug AAB, iOS Simulator 통합 테스트와 build를 검증하는 GitHub Actions CI가 들어 있다.
 - Android release 빌드는 upload key 설정이 완전할 때만 서명되며, 키 파일이나 값이 하나라도 없으면 debug key로 폴백하지 않고 실패한다.
+- stable SemVer tag는 검증·서명 뒤 Play Internal과 TestFlight로만 보내며, production workflow는 required reviewer, QA 확인, 정확한 store build 번호를 모두 요구하고 iOS 자동 공개를 금지한다. 실제 store 자격 증명 연결과 첫 업로드는 아직 남아 있다.
 - Android applicationId와 iOS Bundle ID는 `com.woori.markspeak`로 확정했다.
 - Android Kotlin namespace와 iOS test bundle ID도 같은 식별자 계층으로 통일했다.
 - GitHub 저장소와 Actions 계정은 `dldnfl1357`을 사용한다.
@@ -51,6 +52,9 @@ flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
 
 ```bash
 bash scripts/check-android-release-signing.sh
+bash scripts/test-release-contract.sh
+bundle exec fastlane lanes
+bash scripts/test-fastlane-contract.sh
 ```
 
 ## 문서 지도
