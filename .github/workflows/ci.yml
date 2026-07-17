@@ -37,7 +37,7 @@ jobs:
           ruby-version: ${{ env.RUBY_VERSION }}
           bundler-cache: true
 
-      - name: Test release input contracts
+      - name: Test release and repository contracts
         run: |
           bash -n \
             scripts/setup-android-store-emulator.sh \
@@ -50,6 +50,8 @@ jobs:
           ruby scripts/test-store-graphics.rb
           ruby scripts/test-store-metadata.rb
           ruby scripts/test-store-screenshots.rb
+          ruby scripts/test-requirement-traceability.rb
+          ruby scripts/test-sensitive-files.rb
 
       - name: Parse fastlane configuration
         run: |

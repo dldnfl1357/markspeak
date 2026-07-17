@@ -262,7 +262,7 @@ end
 
 현재 구현은 `.github/workflows/ci.yml`이다. Pull request와 `work`/`main` push에서 Flutter 3.44.6, Java 17, Ruby 3.3.12를 고정하고 다음 세 job을 병렬로 실행한다.
 
-- Ubuntu 24.04 release configuration: lockfile fastlane parse, screenshot helper shell syntax, release input/fail-closed, artifact 예산, Android privacy, app icon, store feature graphic·metadata·screenshot 계약 테스트
+- Ubuntu 24.04 release configuration: lockfile fastlane parse, screenshot helper shell syntax, release input/fail-closed, artifact 예산, Android privacy, app icon, store feature graphic·metadata·screenshot, P0 요구사항 추적성, 민감 파일 비추적과 production log allowlist 계약 테스트
 - Ubuntu 24.04: format, analyze, test coverage, signing fail-closed 검사, debug AAB, 일회용 키로 release AAB 크기와 merged manifest 권한 회귀 검사
 - macOS 15: 실제 SQLite/file adapter와 fake TTS를 사용한 iOS Simulator 통합 테스트, 합성 store screenshot 상태 테스트, unsigned debug build, app icon/feature graphic/screenshot Swift 도구 typecheck와 재생성, embedded privacy manifest 검사
 
