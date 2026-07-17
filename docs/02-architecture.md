@@ -245,7 +245,7 @@ production repository 생성은 중단 삭제와 중단 import 복구를 모두 
 
 Riverpod repository provider는 factory를 기다리기 전에 dispose callback을 등록한다. factory 완료 전 provider가 폐기되면 나중에 생성된 repository를 반환하지 않고 즉시 닫는다. 생성 결과 할당과 dispose가 교차해도 하나의 cleanup future를 공유해 중복 close를 막고, teardown close 실패는 한 번 재시도한 뒤 관찰자 없는 비동기 오류로 누출하지 않는다. factory provider를 별도로 둬 이 경합을 실제 filesystem/plugin 없이 결정적으로 검증한다.
 
-파일 adapter는 OS가 제공한 앱 지원 디렉터리를 신뢰 경계로 삼는다. 읽기·존재 확인·atomic 생성/교체 임시 파일·삭제 staging/commit/rollback과 복구 목록을 수행하기 전에 상대 경로의 lexical containment를 확인하고, 루트 아래 이미 존재하는 모든 경로 구성요소를 `followLinks: false`로 검사한다. 하위 디렉터리나 파일이 symbolic link면 `unsafe_local_path`로 실패시켜 손상된 앱 저장소가 외부 원본이나 다른 경로를 따라가 읽거나 변경하지 못하게 한다. 생성은 기존 destination을 거부하고, 교체는 기존 일반 파일이 있을 때만 같은 디렉터리의 flush 완료 임시 파일을 rename한다.
+파일 adapter는 OS가 제공한 앱 지원 디렉터리를 신뢰 경계로 삼는다. bounded read·존재 확인·atomic 생성/교체 임시 파일·삭제 staging/commit/rollback과 복구 목록을 수행하기 전에 상대 경로의 lexical containment를 확인하고, 루트 아래 이미 존재하는 모든 경로 구성요소를 `followLinks: false`로 검사한다. 하위 디렉터리나 파일이 symbolic link면 `unsafe_local_path`로 실패시켜 손상된 앱 저장소가 외부 원본이나 다른 경로를 따라가 읽거나 변경하지 못하게 한다. 생성은 기존 destination을 거부하고, 교체는 기존 일반 파일이 있을 때만 같은 디렉터리의 flush 완료 임시 파일을 rename한다. 본문 읽기는 caller가 지정한 최대 byte에 초과 감지용 1 byte만 더한 stream 범위로 제한하며 unbounded read를 노출하지 않는다.
 
 문서 삭제는 내부 파일을 `.trash`에 먼저 staging하고 SQLite의 document row와 cascade progress를 삭제한다. metadata 삭제 성공이 사용자에게 보이는 논리적 commit point다. 그 전의 metadata 실패는 staged 파일을 원위치로 rollback하고 오류를 반환한다. commit point 뒤 staged 파일의 물리 정리가 실패해도 이미 삭제된 문서를 실패로 되돌리지 않으며, staged 경로 자체를 durable cleanup record로 남겨 다음 repository 시작의 중단 삭제 복구가 정리한다.
 
@@ -261,7 +261,7 @@ controller는 repository와 picker 참조를 첫 `await` 전에 확보한다. pi
 4. session이 현재 세그먼트를 engine에 전달한다.
 5. engine 완료 이벤트가 오면 다음 세그먼트로 이동하고 progress를 저장한다.
 
-repository는 문서를 열 때 file adapter의 길이 조회로 내부 파일 존재 여부와 실제 byte 길이를 먼저 확인한다. 파일이 없거나 실제 길이가 metadata의 `sizeBytes`와 다르거나 5 MiB 상한을 넘으면 전체 본문 byte를 메모리로 읽기 전에 `corrupt_document_copy`로 fail-closed한다. 사전 검사를 통과한 복사본만 읽어 NUL 부재, SHA-256 `contentHash`와 strict UTF-8을 검증하며, 이 모든 검사는 최근 열람 시각 갱신과 progress 조회보다 먼저 끝나야 한다. 실패 시 metadata·progress·손상 파일을 자동 삭제하거나 최근 문서 순서를 바꾸지 않는다. UI는 내부 경로나 bytes를 노출하지 않고 목록에서 항목을 삭제한 뒤 사용자가 보유한 원본을 다시 가져오도록 안내한다.
+repository는 문서를 열 때 file adapter의 길이 조회로 내부 파일 존재 여부와 실제 byte 길이를 먼저 확인한다. 파일이 없거나 실제 길이가 metadata의 `sizeBytes`와 다르거나 5 MiB 상한을 넘으면 전체 본문 byte를 메모리로 읽기 전에 `corrupt_document_copy`로 fail-closed한다. 사전 검사를 통과한 복사본도 metadata의 `sizeBytes + 1`까지만 stream으로 읽어 길이 조회 직후 파일이 커지는 경합을 탐지하며, limit 초과를 같은 손상 오류로 정규화한다. 그 뒤 NUL 부재, SHA-256 `contentHash`와 strict UTF-8을 검증하며, 이 모든 검사는 최근 열람 시각 갱신과 progress 조회보다 먼저 끝나야 한다. 실패 시 metadata·progress·손상 파일을 자동 삭제하거나 최근 문서 순서를 바꾸지 않는다. UI는 내부 경로나 bytes를 노출하지 않고 목록에서 항목을 삭제한 뒤 사용자가 보유한 원본을 다시 가져오도록 안내한다.
 
 reader controller는 초기 build가 시작될 때 repository future, preferences store, compiler와 engine factory를 첫 `await` 전에 캡처한다. repository 준비, 문서 open, 설정 load와 compile이 각각 끝난 뒤 `ref.mounted`를 확인하고, 폐기됐으면 다음 I/O나 engine/session 생성을 시작하지 않는다. 비동기 경계 뒤 폐기된 `ref`에서 새 provider를 읽으면 안 된다.
 

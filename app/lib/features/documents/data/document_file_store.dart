@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -9,11 +10,16 @@ import 'document_storage_layout.dart';
 typedef AtomicFileMove = Future<void> Function(File source, String destination);
 
 abstract interface class DocumentFileStore {
+  static const readLimitExceededCode = 'file_read_limit_exceeded';
+
   Future<void> writeAtomically(String relativePath, List<int> bytes);
 
   Future<void> replaceAtomically(String relativePath, List<int> bytes);
 
-  Future<List<int>> read(String relativePath);
+  Future<List<int>> readBounded(
+    String relativePath, {
+    required int maximumBytes,
+  });
 
   Future<bool> exists(String relativePath);
 
@@ -120,9 +126,27 @@ final class IoDocumentFileStore implements DocumentFileStore {
   }
 
   @override
-  Future<List<int>> read(String relativePath) async {
+  Future<List<int>> readBounded(
+    String relativePath, {
+    required int maximumBytes,
+  }) async {
+    if (maximumBytes < 0) {
+      throw const DocumentStorageFailure('file_read_limit_invalid');
+    }
     try {
-      return await File(await _resolve(relativePath)).readAsBytes();
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in File(
+        await _resolve(relativePath),
+      ).openRead(0, maximumBytes + 1)) {
+        builder.add(chunk);
+      }
+      final bytes = builder.takeBytes();
+      if (bytes.length > maximumBytes) {
+        throw const DocumentStorageFailure(
+          DocumentFileStore.readLimitExceededCode,
+        );
+      }
+      return bytes;
     } on DocumentFailure {
       rethrow;
     } catch (_) {

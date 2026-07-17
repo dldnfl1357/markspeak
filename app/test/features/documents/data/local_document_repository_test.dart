@@ -437,6 +437,47 @@ void main() {
     },
   );
 
+  test('open bounds reads when a copy grows after size preflight', () async {
+    final sourceBytes = utf8.encode('safe');
+    final imported = await repository.importSource(
+      _MemoryDocumentSource(
+        'growing-copy.md',
+        sourceBytes,
+        declaredSizeBytes: sourceBytes.length,
+      ),
+    );
+    final progress = PlaybackProgress(
+      documentId: imported.document.id,
+      segmentIndex: 2,
+      segmentOffset: 3,
+      completed: false,
+      updatedAt: now,
+    );
+    await repository.save(progress);
+    final internalCopy = File(
+      p.joinAll([root.path, ...p.posix.split(imported.document.localPath)]),
+    );
+    fileStore.afterLengthCheck = (_) async {
+      await internalCopy.writeAsBytes([...sourceBytes, 0x21], flush: true);
+    };
+    now = DateTime.utc(2026, 7, 16, 11);
+
+    await expectLater(
+      repository.openDocument(imported.document.id),
+      throwsA(isA<CorruptDocumentCopyFailure>()),
+    );
+
+    expect(fileStore.readCalls, 1);
+    expect(await internalCopy.length(), sourceBytes.length + 1);
+    final retained = (await repository.listDocuments()).single;
+    expect(retained.lastOpenedAt, imported.document.lastOpenedAt);
+    final retainedProgress = await repository.loadProgress(
+      imported.document.id,
+    );
+    expect(retainedProgress?.segmentIndex, progress.segmentIndex);
+    expect(retainedProgress?.segmentOffset, progress.segmentOffset);
+  });
+
   test(
     'delete removes local metadata and progress but not the source',
     () async {
@@ -889,6 +930,7 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
   bool failReplaceAtomically = false;
   bool failWriteAtomically = false;
   int readCalls = 0;
+  Future<void> Function(String relativePath)? afterLengthCheck;
 
   @override
   Future<void> commitDelete(StagedDocumentDeletion deletion) {
@@ -912,14 +954,23 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
   }
 
   @override
-  Future<int?> lengthIfExists(String relativePath) {
-    return _delegate.lengthIfExists(relativePath);
+  Future<int?> lengthIfExists(String relativePath) async {
+    final length = await _delegate.lengthIfExists(relativePath);
+    final callback = afterLengthCheck;
+    afterLengthCheck = null;
+    if (callback != null) {
+      await callback(relativePath);
+    }
+    return length;
   }
 
   @override
-  Future<List<int>> read(String relativePath) {
+  Future<List<int>> readBounded(
+    String relativePath, {
+    required int maximumBytes,
+  }) {
     readCalls++;
-    return _delegate.read(relativePath);
+    return _delegate.readBounded(relativePath, maximumBytes: maximumBytes);
   }
 
   @override

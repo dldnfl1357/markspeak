@@ -296,7 +296,18 @@ final class LocalDocumentRepository implements DocumentRepository {
         actualSizeBytes > maximumFileBytes) {
       throw const CorruptDocumentCopyFailure();
     }
-    final bytes = await _fileStore.read(document.localPath);
+    late final List<int> bytes;
+    try {
+      bytes = await _fileStore.readBounded(
+        document.localPath,
+        maximumBytes: document.sizeBytes,
+      );
+    } on DocumentStorageFailure catch (failure) {
+      if (failure.operationCode == DocumentFileStore.readLimitExceededCode) {
+        throw const CorruptDocumentCopyFailure();
+      }
+      rethrow;
+    }
     return _decodeStoredCopy(document, bytes);
   }
 
