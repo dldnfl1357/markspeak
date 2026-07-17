@@ -16,6 +16,7 @@
 - opt-in platform TTS smoke는 설치된 비네트워크 한국어·영어 voice, 완료 callback과 stop 취소 불변식을 실제 adapter로 검사한다. iOS Simulator의 2개 callback 테스트는 통과했지만 실제 기기·가청 출력 근거는 아니며, Android AVD의 한국어 Google TTS 서비스 오류도 숨기지 않고 검출한다.
 - Android `TextToSpeech`의 음성 데이터·network·output·service·synthesis·invalid request 숫자 오류는 app-owned code로 정규화한다. 알 수 없는 callback은 `platform_speech_error`로 축소하고, UI에는 plugin 원문 대신 복구 행동을 안내한다.
 - P0의 FR 12개와 NFR 8개를 자동 test·checker·build 또는 실제 기기 QA에 연결했다. 요구사항 행 digest, ID 누락·중복·순서와 repository-local 근거 경로를 CI 계약으로 고정한다.
+- Git tracked/untracked documentation 18개의 fenced code, local link와 Markdown heading anchor를 CI에서 검사한다. compiler fixture는 의도적으로 malformed Markdown과 미존재 asset을 포함하므로 제품 문서 corpus에서 분리한다.
 - Git 추적 대상의 signing·service-account·environment 파일과 private-key 본문을 차단하고, production Dart logging은 원문·파일명·경로를 포함하지 않는 metadata-only 진단 1곳만 allowlist한다.
 - 저장된 voice가 network 연결을 요구하거나 현재 locale과 다르면 plugin 상태를 바꾸기 전에 거부하고, `PlaybackSession`이 locale 기본 음성으로 폴백하며 controller가 저장 선택을 지운다. 설정 UI는 온라인 전용 음성을 표시하되 선택할 수 없게 한다.
 - 별도 store screenshot 통합 테스트가 합성 문서만 사용해 빈 라이브러리, 문서 목록, reader/player, 읽기 설정, 개인정보/지원 화면을 결정적으로 캡처한다. iPhone 6.9-inch 1320×2868과 Android 1080×1920 후보를 플랫폼별 5개 생성·검증했다.
@@ -42,7 +43,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `679b873` P0 requirement traceability merge 이후 현재 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `5b7e8d2` documentation integrity contracts merge 이후 현재 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -58,10 +59,11 @@
 | 오프라인 voice 보호 커밋 | `cbbf3a1` `fix(tts): enforce offline voice selections` |
 | TTS 오류 정규화 커밋 | `4ddd78b` `fix(tts): normalize platform speech failures` |
 | P0 요구사항 추적성 커밋 | `ed0bdbd` `test(release): enforce P0 requirement traceability` |
+| 문서 무결성 커밋 | `179e7ed` `test(docs): enforce Markdown integrity` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization과 P0 requirement traceability를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 44개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability와 documentation integrity contracts를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-17 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 상태 문서 커밋까지 포함한 로컬 `work`는 47개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -80,6 +82,7 @@
 - `app/lib/features/playback/data/flutter_tts_speech_engine.dart`, `app/test/features/playback/data/flutter_tts_speech_engine_test.dart`: plugin 설정 거부, Android network flag·미설치 voice 필터, online/locale 불일치 선검증과 Android 숫자 오류의 app-owned code 정규화 계약
 - `app/lib/core/presentation/error_messages.dart`, `app/test/core/presentation/error_messages_test.dart`: 정규화된 TTS 오류별 행동 가능한 한국어 안내와 알 수 없는 code의 안전한 폴백
 - `docs/09-requirement-traceability.md`, `scripts/test-requirement-traceability.rb`: P0 20개 항목의 자동·수동 근거, 요구사항 digest와 ID·경로 무결성 계약
+- `scripts/test-documentation.rb`: Markdown parser fixture를 제외한 Git 문서 corpus의 code fence, repository-local link와 heading anchor 계약
 - `scripts/test-sensitive-files.rb`: Git 추적 signing·credential/private-key 차단과 production log metadata allowlist
 - `app/integration_test/platform_tts_smoke_test.dart`: 실제 adapter의 비네트워크 한국어·영어 완료와 stop callback을 검사하는 opt-in 실제 기기 gate
 - `app/lib/features/reader/domain/markdown_speech_compiler.dart`, `app/tool/benchmark_large_document.dart`: 1 MiB 이상 isolate 분리, 동일 결과 계약과 1/5 MiB 처리량·이벤트 루프 지연 측정
@@ -104,7 +107,7 @@
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장 | 실제 OS callback 지연과 interruption 검증 |
 | 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 정책, atomic copy, SQLite, 삭제 복구, Simulator 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, Markdown reader, player bar, 음성·속도·음높이·코드 설정, 다크 모드, 앱 내 개인정보/지원 고지, import-to-completion 통합 테스트, 자동 label/tap target/contrast와 200% 글자 계약 | 실제 TalkBack/VoiceOver focus·발음·rotor와 앱 TTS 충돌 검증 |
-| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, P0 20개 추적성·민감 파일/logging 계약, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | OAuth scope 갱신 후 원격 CI, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
+| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | OAuth scope 갱신 후 원격 CI, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
 
 ## 4. 구현된 사용자 흐름
 
@@ -145,7 +148,8 @@
 | `FlutterTtsSpeechEngine` adapter 계약 | Android 문자열 `network_required`의 `0`/`1` 정규화, `notInstalled` 제외, locale·voice·속성 설정 거부, online/locale 불일치 voice의 mutation 전 거부와 Android 오류 숫자 정규화를 포함한 10개 통과 |
 | TTS 오류 메시지 계약 | 정규화된 6개 오류 code의 행동 가능한 한국어 안내와 알 수 없는 code의 원문 비노출 폴백 1개 통과 |
 | P0 요구사항 추적성 계약 | FR 12개·NFR 8개의 digest, ID 누락·중복·순서, 자동/수동 근거와 repository-local 경로 검사 통과 |
-| 민감정보·logging 계약 | 218개 Git 추적 경로 중 177개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
+| Markdown 문서 무결성 계약 | fixture를 제외한 Git Markdown 18개의 code fence·local link·heading anchor 통과. 임시 probe의 unclosed fence, missing file, missing anchor를 각각 의도대로 거부한 뒤 probe 제거 |
+| 민감정보·logging 계약 | 219개 Git 추적 경로 중 178개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
 | 오프라인 저장 voice 계약 | network-required와 locale 불일치 저장 voice의 session 폴백, preference 1회 삭제와 안내, 설정 UI의 online voice 비활성화 통과 |
 | Flutter 접근성 계약 | 빈/채워진 목록, reader light/dark, 설정, 개인정보 화면의 label·48dp Android/44pt iOS tap target·text contrast와 200% 글자 전체 흐름 7개 통과 |
 | large-document compiler 기준값 | Dart 3.12.2에서 1 MiB 10,697 segments/584ms/최대 event-loop 지연 4.5ms, 5 MiB 53,497 segments/2.62s/10.6ms; 5초/250ms 예산 통과 |
@@ -184,7 +188,7 @@
 
 1. Ubuntu 24.04 release configuration
    - Ruby 3.3.12, Fastlane 2.237.0 lockfile
-   - release 입력, artifact 예산, Android privacy, app icon, store feature graphic·metadata·screenshot, P0 요구사항 추적성, 민감 파일·production log allowlist와 Fastlane lane/fail-closed 테스트
+   - release 입력, artifact 예산, Android privacy, app icon, store feature graphic·metadata·screenshot, Markdown 문서 무결성, P0 요구사항 추적성, 민감 파일·production log allowlist와 Fastlane lane/fail-closed 테스트
 2. Ubuntu 24.04 app quality
    - Flutter 3.44.6, Java 17
    - lockfile 기반 의존성 설치
@@ -318,6 +322,7 @@ ruby scripts/test-app-icon-assets.rb
 ruby scripts/test-store-graphics.rb
 ruby scripts/test-store-metadata.rb
 ruby scripts/test-store-screenshots.rb
+ruby scripts/test-documentation.rb
 ruby scripts/test-requirement-traceability.rb
 ruby scripts/test-sensitive-files.rb
 # macOS only
@@ -357,7 +362,7 @@ FLUTTER_BIN=/absolute/path/to/flutter scripts/capture-android-store-screenshots.
 - [x] 합성 fixture store screenshot 자동화와 iOS 6.9-inch·Android 1080×1920 후보 각 5개 생성·계약 검증
 - [x] Google Play 1024×500 feature graphic 후보 생성·계약·원본 검토
 - [x] 1 MiB 이상 Markdown isolate 분리, 동일 결과 테스트와 1/5 MiB 성능 회귀 게이트
-- [x] P0 FR 12개·NFR 8개 자동/수동 근거 연결과 민감 파일·production log CI 계약
+- [x] Markdown 문서 무결성, P0 FR 12개·NFR 8개 자동/수동 근거 연결과 민감 파일·production log CI 계약
 - [ ] 원격 PR CI 통과
 - [ ] Android/iOS 실제 기기 TTS 통과
 - [ ] TalkBack/VoiceOver 핵심 흐름 통과
