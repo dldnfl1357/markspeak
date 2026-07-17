@@ -63,6 +63,7 @@ final class LocalDocumentRepository implements DocumentRepository {
     );
     try {
       await repository.recoverInterruptedDeletions();
+      await repository.recoverInterruptedImports();
       return repository;
     } catch (_) {
       await repository.close();
@@ -99,12 +100,7 @@ final class LocalDocumentRepository implements DocumentRepository {
       }
       _throwStable(error, stackTrace, fallbackCode: 'metadata_delete_failed');
     }
-    try {
-      await _fileStore.commitDelete(deletion);
-    } on DocumentStorageFailure {
-      // Metadata removal is the logical commit point. The staged app-owned file
-      // remains a durable cleanup record for startup recovery.
-    }
+    await _commitDeleteOrDefer(deletion);
   });
 
   @override
@@ -200,6 +196,23 @@ final class LocalDocumentRepository implements DocumentRepository {
     }
   });
 
+  Future<void> recoverInterruptedImports() => _executor.run(() async {
+    _ensureOpen();
+    final artifacts = await _fileStore.listDocumentImportArtifacts();
+    final documents = await _metadataStore.listDocuments();
+    final retainedPaths = documents
+        .map((document) => document.localPath)
+        .toSet();
+    for (final artifact in artifacts) {
+      final isTemporary = artifact.endsWith('.part');
+      if (!isTemporary && retainedPaths.contains(artifact)) {
+        continue;
+      }
+      final deletion = await _fileStore.stageDelete(artifact);
+      await _commitDeleteOrDefer(deletion);
+    }
+  });
+
   @override
   Future<OpenedDocument> openDocument(String documentId) {
     return _executor.run(() async {
@@ -258,6 +271,14 @@ final class LocalDocumentRepository implements DocumentRepository {
   Future<void> _removeImportedFile(String localPath) async {
     final deletion = await _fileStore.stageDelete(localPath);
     await _fileStore.commitDelete(deletion);
+  }
+
+  Future<void> _commitDeleteOrDefer(StagedDocumentDeletion deletion) async {
+    try {
+      await _fileStore.commitDelete(deletion);
+    } on DocumentStorageFailure {
+      // Staging remains a durable cleanup record for startup recovery.
+    }
   }
 
   DateTime _now() => _clock().toUtc();

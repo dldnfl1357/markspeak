@@ -14,6 +14,8 @@ abstract interface class DocumentFileStore {
 
   Future<bool> exists(String relativePath);
 
+  Future<List<String>> listDocumentImportArtifacts();
+
   Future<List<StagedDocumentDeletion>> listStagedDeletions();
 
   Future<StagedDocumentDeletion> stageDelete(String relativePath);
@@ -36,6 +38,10 @@ final class StagedDocumentDeletion {
 }
 
 final class IoDocumentFileStore implements DocumentFileStore {
+  static final RegExp _documentImportArtifactName = RegExp(
+    r'^[A-Za-z0-9_-]{1,80}\.md(?:\.part)?$',
+  );
+
   factory IoDocumentFileStore({
     required Directory rootDirectory,
     AtomicFileMove? moveFile,
@@ -101,6 +107,32 @@ final class IoDocumentFileStore implements DocumentFileStore {
       rethrow;
     } catch (_) {
       throw const DocumentStorageFailure('file_check_failed');
+    }
+  }
+
+  @override
+  Future<List<String>> listDocumentImportArtifacts() async {
+    try {
+      final documents = Directory(await _resolve('documents'));
+      if (!await documents.exists()) {
+        return const [];
+      }
+      final artifacts = <String>[];
+      await for (final entity in documents.list(followLinks: false)) {
+        if (entity is! File) {
+          continue;
+        }
+        final name = p.basename(entity.path);
+        if (_documentImportArtifactName.hasMatch(name)) {
+          artifacts.add(p.posix.join('documents', name));
+        }
+      }
+      artifacts.sort();
+      return List.unmodifiable(artifacts);
+    } on DocumentFailure {
+      rethrow;
+    } catch (_) {
+      throw const DocumentStorageFailure('file_import_recovery_list_failed');
     }
   }
 

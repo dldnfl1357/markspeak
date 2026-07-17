@@ -165,6 +165,7 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 - SHA-256이 같은 파일 중복 정책
 - 복사 중 오류 시 임시 파일 정리
 - DB transaction 실패 시 고아 파일 정리
+- 프로세스 종료로 남은 safe-ID `.md.part`와 metadata 없는 `.md`는 시작 시 정리하고 metadata가 있는 완성본과 예상 밖 entity는 유지
 - 삭제는 앱 내부 복사본만 대상으로 함
 - metadata 삭제 전 실패는 staged 파일을 rollback하고, metadata commit 뒤 물리 정리 실패는 논리 삭제 성공과 재시작 복구 대상으로 유지
 - 앱 저장소 하위 디렉터리·파일·삭제 staging 경로의 symbolic link를 거부하고 외부 대상이 읽히거나 변경되지 않음

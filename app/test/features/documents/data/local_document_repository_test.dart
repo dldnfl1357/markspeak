@@ -272,6 +272,34 @@ void main() {
     },
   );
 
+  test(
+    'recovery removes interrupted imports and keeps metadata files',
+    () async {
+      final imported = await repository.importSource(
+        _MemoryDocumentSource.text('retained.md', '유지할 본문'),
+      );
+      await fileStore.writeAtomically(
+        'documents/orphan.md',
+        utf8.encode('metadata 없는 완성본'),
+      );
+      await fileStore.writeAtomically(
+        'documents/interrupted.md.part',
+        utf8.encode('중단된 임시 파일'),
+      );
+
+      await repository.recoverInterruptedImports();
+
+      expect(await fileStore.exists(imported.document.localPath), isTrue);
+      expect(await fileStore.exists('documents/orphan.md'), isFalse);
+      expect(await fileStore.exists('documents/interrupted.md.part'), isFalse);
+      expect(await fileStore.listStagedDeletions(), isEmpty);
+      expect(
+        (await repository.openDocument(imported.document.id)).markdown,
+        '유지할 본문',
+      );
+    },
+  );
+
   test('rejects unsupported extensions without creating storage', () async {
     await expectLater(
       repository.importSource(_MemoryDocumentSource.text('notes.txt', 'text')),
@@ -517,6 +545,11 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
   @override
   Future<List<StagedDocumentDeletion>> listStagedDeletions() {
     return _delegate.listStagedDeletions();
+  }
+
+  @override
+  Future<List<String>> listDocumentImportArtifacts() {
+    return _delegate.listDocumentImportArtifacts();
   }
 
   @override
