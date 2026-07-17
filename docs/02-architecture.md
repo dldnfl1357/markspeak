@@ -103,7 +103,8 @@ app/lib/
 app/test/
 ├── features/
 ├── fixtures/
-└── support/
+├── support/
+└── providers_test.dart
 
 app/integration_test/
 └── import_and_play_test.dart
@@ -241,6 +242,8 @@ DB 저장이 실패하면 새로 만든 앱 내부 파일을 정리한다. 반�
 프로세스가 atomic rename 전 종료되면 `documents/<id>.md.part`, rename 뒤 metadata insert 전 종료되면 metadata 없는 `documents/<id>.md`가 남을 수 있다. repository 시작 시 앱이 생성할 수 있는 safe ID 패턴의 일반 파일만 열거하고 metadata `localPath` snapshot과 대조한다. metadata가 있는 완성본은 유지하고 임시 파일과 metadata 없는 완성본은 staging 삭제한다. 예상 밖 파일·디렉터리·symbolic link는 이 복구가 수정하지 않으며, 정리 중 다시 중단되면 기존 `.trash` 삭제 복구가 다음 시작에 이어서 처리한다.
 
 production repository 생성은 중단 삭제와 중단 import 복구를 모두 마친 뒤에만 초기화된 instance를 반환한다. startup recovery가 실패하면 repository의 논리적 접근을 닫고 backend close를 최초 시도와 한 번의 재시도로 제한해 정리한다. 정리가 함께 실패해도 사용자가 실제로 대응해야 하는 최초 recovery 오류와 stack trace를 보존하며, 부분 초기화된 repository를 presentation에 노출하지 않는다.
+
+Riverpod repository provider는 factory를 기다리기 전에 dispose callback을 등록한다. factory 완료 전 provider가 폐기되면 나중에 생성된 repository를 반환하지 않고 즉시 닫는다. 생성 결과 할당과 dispose가 교차해도 하나의 cleanup future를 공유해 중복 close를 막고, teardown close 실패는 한 번 재시도한 뒤 관찰자 없는 비동기 오류로 누출하지 않는다. factory provider를 별도로 둬 이 경합을 실제 filesystem/plugin 없이 결정적으로 검증한다.
 
 파일 adapter는 OS가 제공한 앱 지원 디렉터리를 신뢰 경계로 삼는다. 읽기·존재 확인·atomic 임시 파일·삭제 staging/commit/rollback과 복구 목록을 수행하기 전에 상대 경로의 lexical containment를 확인하고, 루트 아래 이미 존재하는 모든 경로 구성요소를 `followLinks: false`로 검사한다. 하위 디렉터리나 파일이 symbolic link면 `unsafe_local_path`로 실패시켜 손상된 앱 저장소가 외부 원본이나 다른 경로를 따라가 읽거나 변경하지 못하게 한다.
 
