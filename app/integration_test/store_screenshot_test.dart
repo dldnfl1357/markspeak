@@ -25,8 +25,12 @@ const _screenshotNames = [
 ];
 
 void main() {
-  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  registerStoreScreenshotIntegrationTest();
+}
 
+void registerStoreScreenshotIntegrationTest() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('captures synthetic store screenshot states', (tester) async {
     await tester.pumpWidget(_screenshotApp(FakeDocumentRepository()));
     await tester.pumpAndSettle();

@@ -264,7 +264,7 @@ end
 
 - Ubuntu 24.04 release configuration: lockfile fastlane parse, screenshot와 Android cold-start 측정 helper 계약, release input/fail-closed, artifact 예산, Android privacy, app icon, store feature graphic·metadata·screenshot, Markdown 문서 무결성, P0 요구사항 추적성, 민감 파일 비추적과 production log allowlist 계약 테스트
 - Ubuntu 24.04: format, analyze, test coverage, signing fail-closed 검사, debug AAB, 일회용 키로 release AAB 크기와 merged manifest 권한 회귀 검사
-- macOS 15: 실제 SQLite/file/preferences adapter와 fake TTS를 사용해 설정·진행 위치 재실행 복원까지 확인하는 iOS Simulator 통합 테스트, 합성 store screenshot 상태 테스트, unsigned debug build, app icon/feature graphic/screenshot Swift 도구 typecheck와 재생성, embedded privacy manifest 검사. 각 integration 명령은 시간을 제한하고 timeout일 때만 ephemeral Simulator를 초기화해 1회 재시도하며, 일반 테스트 실패나 두 번째 timeout은 그대로 실패시킨다.
+- macOS 15: 실제 SQLite/file/preferences adapter와 fake TTS를 사용해 설정·진행 위치 재실행 복원까지 확인하는 통합 테스트와 합성 store screenshot 상태 테스트를 한 iOS app launch에서 순서대로 실행하고, unsigned debug build, app icon/feature graphic/screenshot Swift 도구 typecheck와 재생성, embedded privacy manifest를 검사한다. suite 명령은 600초로 제한하고 timeout일 때만 ephemeral Simulator를 초기화해 1회 재시도하며, 일반 테스트 실패나 두 번째 timeout은 그대로 실패시킨다. beta workflow도 같은 runner와 entrypoint를 사용한다.
 
 workflow 권한은 `contents: read`뿐이며 checkout credential을 남기지 않는다. 같은 PR의 이전 실행은 취소한다. 외부 action은 검증한 release의 전체 commit SHA로 고정한다.
 

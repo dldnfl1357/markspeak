@@ -216,19 +216,12 @@ jobs:
           xcrun simctl bootstatus "$simulator_id" -b
           echo "device_id=$simulator_id" >> "$GITHUB_OUTPUT"
 
-      - name: Run import and playback integration test
+      - name: Run iOS integration suite in one app launch
         run: >-
           ruby ../scripts/run-ios-simulator-test.rb
-          --timeout-seconds 480
+          --timeout-seconds 600
           "${{ steps.ios-simulator.outputs.device_id }}"
-          integration_test/import_and_play_test.dart
-
-      - name: Run store screenshot state integration test
-        run: >-
-          ruby ../scripts/run-ios-simulator-test.rb
-          --timeout-seconds 360
-          "${{ steps.ios-simulator.outputs.device_id }}"
-          integration_test/store_screenshot_test.dart
+          integration_test/ios_ci_suite_test.dart
 
       - name: Build unsigned iOS Simulator app
         run: flutter build ios --simulator --debug
