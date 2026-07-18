@@ -15,7 +15,8 @@
 | 최근 완료 구현 | `flutter_tts`가 terminal callback에서 native utterance ID를 제거하는 조건에서, stop 뒤 늦은 이전 `cancelled`/`completed`를 새 발화로 잘못 귀속하던 경합을 재현했다. adapter가 제출 순서 callback slot과 terminalized tombstone을 유지하도록 수정하고 plugin 거부 정리까지 회귀 테스트로 고정했다. |
 | 자동 검증 기준선 | Flutter 3.44.6/Dart 3.12.2에서 Dart 63개 파일 format, analyze, unit/widget 166개, 전체 line coverage 90.62%, 1 MiB benchmark, Android debug/release AAB, iOS 단일-launch suite 2개·platform TTS smoke 2개·Simulator build, release·privacy·문서·자산 계약이 모두 통과했다. 로컬에서 Android debug APK와 unsigned iOS Simulator 앱도 재빌드했다. |
 | 출시 상태 | 자동 게이트는 통과했지만 실제 Android/iPhone이 연결되지 않았고 GitHub Pages, store credential, `production` environment도 준비되지 않아 출시 불가 판정을 유지한다. |
-| 다음 실행 작업 | Android/iOS 실제 기기에서 TTS callback 순서·가청·오프라인 smoke와 cold-start·접근성·interruption을 검증한 뒤 Pages와 Internal/TestFlight 업로드를 진행한다. |
+| 원격 CI 상태 | [실행 29651577368](https://github.com/dldnfl1357/markspeak/actions/runs/29651577368)은 release configuration·Android job은 성공했지만 iOS Simulator가 Xcode build 뒤 Flutter debug connection을 두 번 연속 600초 동안 만들지 못해 `124`로 종료됐다. 동일 `ios_ci_suite_test.dart`는 로컬 iPhone Simulator에서 Xcode build 포함 11초, 2개 테스트 통과로 재현되지 않아 GitHub macOS Simulator 환경 flake로 분리했다. |
+| 다음 실행 작업 | Android/iOS 실제 기기에서 TTS callback 순서·가청·오프라인 smoke와 cold-start·접근성·interruption을 검증한 뒤 Pages와 Internal/TestFlight 업로드를 진행한다. 원격 iOS runner는 다음 CI에서 재확인한다. |
 
 ### 2026-07-18 체크포인트
 
