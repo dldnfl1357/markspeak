@@ -73,8 +73,8 @@
 - authoritative document metadata가 storage layout 계약을 위반하면 자동 삭제·격리하지 않고 명시적으로 실패해 내부 복사본을 보존한다.
 - document/progress write model도 같은 storage layout 계약을 SQLite mutation 전에 검증한다.
 - 앱 지원 디렉터리 아래의 읽기·쓰기·삭제·복구 경로에서 symbolic link 구성요소를 거부한다.
-- 같은 hash 문서를 다시 가져올 때 내부 복사본을 열기와 같은 무결성 규칙으로 검증한다. 유실됐으면 검증된 새 입력을 atomic 생성하고, 존재하지만 손상됐으면 같은 디렉터리의 완전한 임시 파일로 atomic 교체한 뒤에만 중복 성공과 최근 열람 갱신을 완료한다. 교체 실패 시 기존 손상 파일과 metadata·progress·최근 열람 시각을 보존한다.
-- atomic 생성/교체 실패 뒤 임시 파일 정리는 best-effort로 제한한다. 정리 실패는 최초 app-owned 오류와 기존 destination을 보존하고, 남은 관리 대상 `.part`는 startup recovery가 정리한다.
+- 같은 hash 문서를 다시 가져올 때 내부 복사본을 열기와 같은 무결성 규칙으로 검증한다. 유실 또는 손상됐으면 destination 존재 여부를 선조회하지 않는 한 atomic restore 연산으로 검증된 새 입력을 복원한 뒤에만 중복 성공과 최근 열람 갱신을 완료한다. 같은 디렉터리의 완전한 임시 파일을 rename해 누락 시 생성하고 기존 파일이면 교체하므로 검사 뒤 파일 상태가 바뀌어도 분기하지 않는다. 복원 실패 시 기존 destination 상태와 metadata·progress·최근 열람 시각을 보존한다.
+- atomic 생성/복원 실패 뒤 임시 파일 정리는 best-effort로 제한한다. 정리 실패는 최초 app-owned 오류와 기존 destination을 보존하고, 남은 관리 대상 `.part`는 startup recovery가 정리한다.
 - production repository는 중단 삭제/import 복구 완료 뒤에만 반환하고, startup recovery와 close가 함께 실패하면 close를 한 번 재시도하되 최초 recovery 오류를 보존한다.
 - repository provider는 factory 대기 전에 dispose를 관찰하고, 생성과 폐기가 교차하면 하나의 cleanup future로 늦게 생성된 instance를 닫으며 close 실패를 한 번 재시도한다.
 - 문서를 열기 전에 내부 복사본의 실제 길이를 조회해 누락·metadata 크기 불일치·5 MiB 상한 초과를 전체 byte read 전에 거부한다. 실제 read도 metadata 크기에 초과 감지용 1 byte만 더한 범위로 제한해 stat/read 사이 성장 경합을 거부한다. 사전 검사와 bounded read를 통과한 복사본만 NUL·SHA-256·UTF-8을 authoritative metadata와 대조하고, 손상 시 metadata·progress·파일·최근 열람 시각을 유지한 채 명시적으로 실패한다.
@@ -89,7 +89,7 @@
 - 손상 metadata를 정상 문서처럼 사용하거나 정상 내부 파일을 orphan으로 오판해 지우는 일을 막는다.
 - 손상되거나 비정상적으로 조작된 앱 내부 경로가 외부 파일을 가리켜도 원본을 읽거나 변경하지 않는다.
 - metadata만 남고 내부 복사본이 유실되거나 손상된 문서를 사용자가 다시 가져왔을 때 깨진 기존 항목을 성공으로 재사용하지 않고, 이미 검증한 입력을 복구 재료로 사용한다.
-- 임시 파일 cleanup이라는 2차 실패가 실제 생성/교체 실패를 가리거나 기존 파일을 손상시키는 일을 막는다.
+- 임시 파일 cleanup이라는 2차 실패가 실제 생성/복원 실패를 가리거나 기존 파일을 손상시키는 일을 막는다.
 - cleanup 오류가 실제 startup recovery 원인을 가리거나 부분 초기화된 repository가 UI에 노출되는 일을 막는다.
 - 앱 종료 중 provider 생성이 끝나는 경합에서 database handle과 unhandled async close 오류가 남는 일을 막는다.
 - 가져오기 뒤 앱 내부 파일이 유실·손상돼도 다른 본문을 정상 문서로 표시하거나 TTS로 읽고 metadata를 정상 접근처럼 갱신하지 않게 한다.

@@ -186,7 +186,7 @@ void main() {
     final corruptBytes = utf8.encode(corruptContent);
     expect(corruptBytes, hasLength(first.document.sizeBytes));
     await internalCopy.writeAsBytes(corruptBytes, flush: true);
-    fileStore.failReplaceAtomically = true;
+    fileStore.failRestoreAtomically = true;
     now = DateTime.utc(2026, 7, 16, 11);
 
     await expectLater(
@@ -197,7 +197,7 @@ void main() {
         isA<DocumentStorageFailure>().having(
           (failure) => failure.code,
           'code',
-          'file_replace_failed',
+          'file_restore_failed',
         ),
       ),
     );
@@ -220,7 +220,7 @@ void main() {
       p.joinAll([root.path, ...p.posix.split(first.document.localPath)]),
     );
     await internalCopy.delete();
-    fileStore.failWriteAtomically = true;
+    fileStore.failRestoreAtomically = true;
     now = DateTime.utc(2026, 7, 16, 11);
 
     await expectLater(
@@ -231,7 +231,7 @@ void main() {
         isA<DocumentStorageFailure>().having(
           (failure) => failure.code,
           'code',
-          'file_write_failed',
+          'file_restore_failed',
         ),
       ),
     );
@@ -331,7 +331,10 @@ void main() {
     expect(metadataStore.updateLastOpenedAtCalls, 0);
     final retained = (await repository.listDocuments()).single;
     expect(retained.lastOpenedAt, imported.document.lastOpenedAt);
-    expect(await fileStore.exists(imported.document.localPath), isTrue);
+    expect(
+      await fileStore.lengthIfExists(imported.document.localPath),
+      imported.document.sizeBytes,
+    );
     final retainedProgress = await database.loadProgress(imported.document.id);
     expect(retainedProgress?.segmentIndex, progress.segmentIndex);
     expect(retainedProgress?.segmentOffset, progress.segmentOffset);
@@ -566,7 +569,10 @@ void main() {
 
     await repository.recoverInterruptedDeletions();
 
-    expect(await fileStore.exists(imported.document.localPath), isTrue);
+    expect(
+      await fileStore.lengthIfExists(imported.document.localPath),
+      imported.document.sizeBytes,
+    );
     expect(
       (await repository.openDocument(imported.document.id)).markdown,
       '복구할 본문',
@@ -586,7 +592,10 @@ void main() {
 
       await repository.recoverInterruptedDeletions();
 
-      expect(await fileStore.exists(imported.document.localPath), isFalse);
+      expect(
+        await fileStore.lengthIfExists(imported.document.localPath),
+        isNull,
+      );
       expect(await fileStore.listStagedDeletions(), isEmpty);
       expect(await repository.listDocuments(), isEmpty);
     },
@@ -609,9 +618,15 @@ void main() {
 
       await repository.recoverInterruptedImports();
 
-      expect(await fileStore.exists(imported.document.localPath), isTrue);
-      expect(await fileStore.exists('documents/orphan.md'), isFalse);
-      expect(await fileStore.exists('documents/interrupted.md.part'), isFalse);
+      expect(
+        await fileStore.lengthIfExists(imported.document.localPath),
+        imported.document.sizeBytes,
+      );
+      expect(await fileStore.lengthIfExists('documents/orphan.md'), isNull);
+      expect(
+        await fileStore.lengthIfExists('documents/interrupted.md.part'),
+        isNull,
+      );
       expect(await fileStore.listStagedDeletions(), isEmpty);
       expect(
         (await repository.openDocument(imported.document.id)).markdown,
@@ -711,7 +726,10 @@ void main() {
       ),
     );
 
-    expect(await fileStore.exists(imported.document.localPath), isTrue);
+    expect(
+      await fileStore.lengthIfExists(imported.document.localPath),
+      imported.document.sizeBytes,
+    );
   });
 
   test('rejects unsupported extensions without creating storage', () async {
@@ -860,7 +878,7 @@ void main() {
       throwsA(isA<DocumentStorageFailure>()),
     );
 
-    expect(await fileStore.exists(document.localPath), isTrue);
+    expect(await fileStore.lengthIfExists(document.localPath), isNotNull);
   });
 
   test('file cleanup failure keeps the logical deletion recoverable', () async {
@@ -872,7 +890,7 @@ void main() {
     await repository.deleteDocument(imported.document.id);
 
     expect(await repository.listDocuments(), isEmpty);
-    expect(await fileStore.exists(imported.document.localPath), isFalse);
+    expect(await fileStore.lengthIfExists(imported.document.localPath), isNull);
     expect(await fileStore.listStagedDeletions(), hasLength(1));
 
     fileStore.failCommitDelete = false;
@@ -1073,7 +1091,7 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
 
   final DocumentFileStore _delegate;
   bool failCommitDelete = false;
-  bool failReplaceAtomically = false;
+  bool failRestoreAtomically = false;
   bool failWriteAtomically = false;
   int readCalls = 0;
   Future<void> Function(String relativePath)? afterLengthCheck;
@@ -1085,9 +1103,6 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
     }
     return _delegate.commitDelete(deletion);
   }
-
-  @override
-  Future<bool> exists(String relativePath) => _delegate.exists(relativePath);
 
   @override
   Future<List<StagedDocumentDeletion>> listStagedDeletions() {
@@ -1120,11 +1135,11 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
   }
 
   @override
-  Future<void> replaceAtomically(String relativePath, List<int> bytes) {
-    if (failReplaceAtomically) {
-      throw const DocumentStorageFailure('file_replace_failed');
+  Future<void> restoreAtomically(String relativePath, List<int> bytes) {
+    if (failRestoreAtomically) {
+      throw const DocumentStorageFailure('file_restore_failed');
     }
-    return _delegate.replaceAtomically(relativePath, bytes);
+    return _delegate.restoreAtomically(relativePath, bytes);
   }
 
   @override
