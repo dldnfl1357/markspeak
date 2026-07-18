@@ -80,6 +80,7 @@
 - repository provider는 factory 대기 전에 dispose를 관찰하고, 생성과 폐기가 교차하면 하나의 cleanup future로 늦게 생성된 instance를 닫으며 close 실패를 한 번 재시도한다.
 - 문서를 열기 전에 내부 복사본의 실제 길이를 조회해 누락·metadata 크기 불일치·5 MiB 상한 초과를 전체 byte read 전에 거부한다. 실제 read도 metadata 크기에 초과 감지용 1 byte만 더한 범위로 제한해 stat/read 사이 성장 경합을 거부한다. 사전 검사와 bounded read를 통과한 복사본만 NUL·SHA-256·UTF-8을 authoritative metadata와 대조하고, 손상 시 metadata·progress·파일·최근 열람 시각을 유지한 채 명시적으로 실패한다.
 - 문서 열기는 본문 무결성과 progress 조회를 모두 성공한 뒤에만 최근 열람 시각을 갱신한다.
+- repository가 만드는 document 시각은 SQLite가 보존하는 UTC millisecond 정밀도로 먼저 정규화해 성공 응답과 재조회 row의 값이 달라지지 않게 한다.
 - 삭제는 파일 staging 뒤 metadata 제거를 논리적 commit point로 삼고, 이후 물리 정리 실패는 다음 시작에서 재시도한다.
 
 이유:
@@ -108,6 +109,7 @@
 - 같은 hash를 다시 가져올 때도 기존 내부 복사본의 hash와 UTF-8을 검증하는 I/O 비용이 추가된다.
 - bounded stream read는 limit 초과를 판별하기 위해 최대 1 byte를 추가로 읽는다.
 - 최근 열람 시각은 progress 조회가 끝난 시점 뒤에 기록되므로 이전 순서보다 미세하게 늦다.
+- document 시각의 millisecond 아래 정밀도는 영속 저장 전에 버린다.
 - cleanup까지 실패하면 safe-ID `.part`가 다음 repository 시작까지 일시적으로 남을 수 있다.
 
 후속 기능은 “다시 가져오기/새 버전으로 교체”로 제공하고, MVP에서 외부 파일 watch를 구현하지 않는다.

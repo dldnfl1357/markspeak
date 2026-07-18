@@ -317,6 +317,88 @@ void main() {
   );
 
   test(
+    'startup preserves a repaired copy after a recency write failure',
+    () async {
+      final first = await repository.importSource(
+        _MemoryDocumentSource.text('first.md', '재개방 원래 내용'),
+      );
+      final progress = PlaybackProgress(
+        documentId: first.document.id,
+        segmentIndex: 3,
+        segmentOffset: 1,
+        completed: false,
+        updatedAt: now,
+      );
+      await repository.save(progress);
+      final internalCopy = File(
+        p.joinAll([root.path, ...p.posix.split(first.document.localPath)]),
+      );
+      const corruptContent = '재개방 손상 내용';
+      expect(utf8.encode(corruptContent), hasLength(first.document.sizeBytes));
+      await internalCopy.writeAsString(corruptContent, flush: true);
+      metadataStore.failUpdateLastOpenedAt = true;
+
+      await expectLater(
+        repository.importSource(
+          _MemoryDocumentSource.text('retry.md', '재개방 원래 내용'),
+        ),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'database_write_failed',
+          ),
+        ),
+      );
+      expect(await internalCopy.readAsString(), '재개방 원래 내용');
+      expect(fileStore.restoreAtomicallyCalls, 1);
+
+      await repository.close();
+      database = await DocumentDatabase.open(
+        path: p.join(root.path, 'test.sqlite3'),
+        factory: databaseFactoryFfi,
+      );
+      metadataStore = _ControllableDocumentMetadataStore(database);
+      repository = await LocalDocumentRepository.open(
+        metadataStore: metadataStore,
+        fileStore: fileStore,
+      );
+
+      expect(await internalCopy.readAsString(), '재개방 원래 내용');
+      expect(fileStore.restoreAtomicallyCalls, 1);
+      final afterStartup = (await repository.listDocuments()).single;
+      expect(afterStartup.id, first.document.id);
+      expect(afterStartup.lastOpenedAt, first.document.lastOpenedAt);
+      final progressAfterStartup = await repository.loadProgress(
+        first.document.id,
+      );
+      expect(progressAfterStartup?.segmentIndex, progress.segmentIndex);
+      expect(progressAfterStartup?.segmentOffset, progress.segmentOffset);
+      expect(progressAfterStartup?.completed, progress.completed);
+      expect(progressAfterStartup?.updatedAt, progress.updatedAt);
+
+      final retried = await repository.importSource(
+        _MemoryDocumentSource.text('retry-after-startup.md', '재개방 원래 내용'),
+      );
+
+      expect(retried.alreadyImported, isTrue);
+      expect(retried.document.id, first.document.id);
+      expect(fileStore.restoreAtomicallyCalls, 1);
+      expect(metadataStore.updateLastOpenedAtCalls, 1);
+      final afterRetry = (await repository.listDocuments()).single;
+      expect(afterRetry.id, first.document.id);
+      expect(afterRetry.lastOpenedAt, retried.document.lastOpenedAt);
+      final progressAfterRetry = await repository.loadProgress(
+        first.document.id,
+      );
+      expect(progressAfterRetry?.segmentIndex, progress.segmentIndex);
+      expect(progressAfterRetry?.segmentOffset, progress.segmentOffset);
+      expect(progressAfterRetry?.completed, progress.completed);
+      expect(progressAfterRetry?.updatedAt, progress.updatedAt);
+    },
+  );
+
+  test(
     'same name with different content creates separate internal files',
     () async {
       final first = await repository.importSource(
