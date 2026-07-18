@@ -4,6 +4,7 @@ set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 android_directory="$repository_root/app/android"
+app_directory="$repository_root/app"
 properties_file="$android_directory/key.properties"
 
 if [[ -e "$properties_file" ]]; then
@@ -24,8 +25,8 @@ trap 'rm -f "$build_log"' EXIT
 
 set +e
 (
-  cd "$android_directory"
-  ./gradlew :app:bundleRelease --no-daemon
+  cd "$app_directory"
+  flutter build appbundle --release --no-pub
 ) >"$build_log" 2>&1
 build_status=$?
 set -e

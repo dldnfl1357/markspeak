@@ -81,6 +81,7 @@ flutter test \
 
 ```bash
 bash scripts/check-android-release-signing.sh
+bash scripts/test-android-release-signing-check.sh
 bash scripts/test-release-contract.sh
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
