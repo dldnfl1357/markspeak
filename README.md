@@ -86,6 +86,7 @@ bash scripts/test-release-contract.sh
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
 ruby scripts/test-android-cold-start.rb
+ruby scripts/test-ios-simulator-test-runner.rb
 ruby scripts/test-app-icon-assets.rb
 ruby scripts/test-store-graphics.rb
 ruby scripts/test-store-metadata.rb
