@@ -250,11 +250,34 @@
 - 설정 규모가 커지거나 부분 업데이트·migration이 복잡해지면 SQLite의 별도 settings table 또는 명시적인 transactional store를 검토한다.
 - payload에는 문서 원문, 파일명, 경로나 사용자 식별 정보를 넣지 않는다.
 
+## ADR-011. 식별자가 없는 TTS callback은 제출 순서 slot에 귀속
+
+상태: 채택
+
+결정:
+
+- `flutter_tts` 4.2.5가 Android/iOS native utterance 식별자를 Dart terminal callback에서 제거하므로 callback 도착 당시의 현재 발화 ID를 붙이지 않는다.
+- adapter는 plugin에 제출한 발화마다 FIFO callback slot을 만들고, callback은 가장 오래된 slot에 귀속한다.
+- `stop()` 성공으로 app-owned `cancelled`를 먼저 보낸 slot도 native terminal callback이 소모할 때까지 terminalized tombstone으로 유지한다. 따라서 다음 발화가 시작된 뒤 이전 `cancelled`/`completed`가 도착해도 이전 slot에서 중복 억제된다.
+- plugin이 `speak()`를 거부하거나 호출 자체가 실패해 native callback이 생기지 않은 발화는 slot을 즉시 제거한다.
+
+이유:
+
+- 단일 `_currentUtteranceId`에 callback을 붙이면 stop 직후 새 발화가 시작된 사이 도착한 이전 terminal callback이 새 발화를 취소하거나 완료할 수 있다.
+- Android `UtteranceProgressListener`와 iOS `AVSpeechSynthesizerDelegate`는 원래 발화별 식별 정보를 갖지만 현재 plugin의 Dart API가 이를 노출하지 않는다.
+- dependency fork 없이 plugin 격리를 유지하면서 이전 callback 소유권을 보존하는 최소 변경이다.
+
+한계와 재검토 조건:
+
+- 이 방식은 native terminal callback이 제출/취소 순서대로 도착한다는 플랫폼 queue 계약에 의존한다. callback 누락·역전은 실제 기기 platform smoke에서 릴리스마다 확인한다.
+- plugin이 utterance ID를 Dart callback에 전달하는 API를 제공하면 FIFO 추론을 제거하고 app-owned ID와 직접 대응한다.
+- 실제 기기에서 callback 누락이나 역전이 재현되면 식별자를 보존하는 최소 native adapter 또는 검증된 대체 plugin을 검토한다.
+
 ## 주요 리스크 표
 
 | 리스크 | 가능성 | 영향 | 대응 |
 | --- | --- | --- | --- |
-| TTS callback 순서/지원, 오류 문자열과 voice metadata 차이 | 높음 | 높음 | adapter의 app-owned event/code 정규화, 원문 축소, 설치·network flag 필터, opt-in platform smoke, 실제 기기 test |
+| TTS callback 순서/지원, 오류 문자열과 voice metadata 차이 | 높음 | 높음 | FIFO callback slot/tombstone, app-owned event/code 정규화, 원문 축소, 설치·network flag 필터, opt-in platform smoke, 실제 기기 test |
 | 긴 문서에서 UI 정지 | 낮음 | 높음 | 5 MiB 제한, 1 MiB 이상 isolate, 1/5 MiB 성능 fixture와 CI 응답성 예산 |
 | Markdown 발화가 부자연스러움 | 높음 | 중간 | AST 규칙과 fixture, 사용자 설정 최소 제공 |
 | iOS signing 실패 | 높음 | 중간 | 로컬 1회 성공 후 CI, match readonly, 버전 고정 |

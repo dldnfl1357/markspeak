@@ -8,13 +8,19 @@ void main() {
   const channel = MethodChannel('flutter_tts');
   final platformCalls = <MethodCall>[];
   final platformResults = <String, Object?>{};
+  final platformErrors = <String, Object>{};
 
   setUp(() {
     platformCalls.clear();
     platformResults.clear();
+    platformErrors.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           platformCalls.add(call);
+          final error = platformErrors[call.method];
+          if (error != null) {
+            throw error;
+          }
           return switch (call.method) {
             'getVoices' => [
               {
@@ -184,6 +190,171 @@ void main() {
         events.where((event) => event.kind == SpeechEngineEventKind.cancelled),
         hasLength(1),
       );
+
+      await subscription.cancel();
+      await engine.dispose();
+    },
+  );
+
+  for (final staleTerminalMethod in const [
+    'speak.onCancel',
+    'speak.onComplete',
+  ]) {
+    test(
+      'does not attribute late $staleTerminalMethod to the next utterance',
+      () async {
+        final engine = FlutterTtsSpeechEngine();
+        final events = <SpeechEngineEvent>[];
+        final subscription = engine.events.listen(events.add);
+
+        await engine.speak(
+          const SpeechUtterance(id: 'stopped', text: '중단할 문장'),
+        );
+        await engine.stop();
+        await engine.speak(
+          const SpeechUtterance(id: 'successor', text: '다음 문장'),
+        );
+
+        await _sendPluginCallback(MethodCall(staleTerminalMethod));
+        await _sendPluginCallback(const MethodCall('speak.onStart'));
+        await _sendPluginCallback(const MethodCall('speak.onComplete'));
+
+        expect(events.map((event) => (event.utteranceId, event.kind)), [
+          ('stopped', SpeechEngineEventKind.cancelled),
+          ('successor', SpeechEngineEventKind.started),
+          ('successor', SpeechEngineEventKind.completed),
+        ]);
+
+        await subscription.cancel();
+        await engine.dispose();
+      },
+    );
+  }
+
+  test(
+    'drains an automatically stopped utterance before its successor',
+    () async {
+      final engine = FlutterTtsSpeechEngine();
+      final events = <SpeechEngineEvent>[];
+      final subscription = engine.events.listen(events.add);
+
+      await engine.speak(const SpeechUtterance(id: 'first', text: '첫 문장'));
+      await engine.speak(const SpeechUtterance(id: 'second', text: '둘째 문장'));
+
+      await _sendPluginCallback(const MethodCall('speak.onCancel'));
+      await _sendPluginCallback(const MethodCall('speak.onStart'));
+      await _sendPluginCallback(const MethodCall('speak.onComplete'));
+
+      expect(events.map((event) => (event.utteranceId, event.kind)), [
+        ('first', SpeechEngineEventKind.cancelled),
+        ('second', SpeechEngineEventKind.started),
+        ('second', SpeechEngineEventKind.completed),
+      ]);
+      expect(platformCalls.map((call) => call.method), [
+        'speak',
+        'stop',
+        'speak',
+      ]);
+
+      await subscription.cancel();
+      await engine.dispose();
+    },
+  );
+
+  test('removes a rejected utterance from the callback queue', () async {
+    platformResults['speak'] = 0;
+    final engine = FlutterTtsSpeechEngine();
+    final events = <SpeechEngineEvent>[];
+    final subscription = engine.events.listen(events.add);
+
+    await expectLater(
+      engine.speak(const SpeechUtterance(id: 'rejected', text: '거부할 문장')),
+      throwsA(
+        isA<SpeechEngineException>().having(
+          (error) => error.code,
+          'code',
+          'speak_rejected',
+        ),
+      ),
+    );
+
+    platformResults['speak'] = 1;
+    await engine.speak(const SpeechUtterance(id: 'accepted', text: '재생할 문장'));
+    await _sendPluginCallback(const MethodCall('speak.onStart'));
+    await _sendPluginCallback(const MethodCall('speak.onComplete'));
+
+    expect(events.map((event) => (event.utteranceId, event.kind)), [
+      ('rejected', SpeechEngineEventKind.failed),
+      ('accepted', SpeechEngineEventKind.started),
+      ('accepted', SpeechEngineEventKind.completed),
+    ]);
+
+    await subscription.cancel();
+    await engine.dispose();
+  });
+
+  test('removes a failed plugin call from the callback queue', () async {
+    platformErrors['speak'] = PlatformException(code: 'channel_failed');
+    final engine = FlutterTtsSpeechEngine();
+    final events = <SpeechEngineEvent>[];
+    final subscription = engine.events.listen(events.add);
+
+    await expectLater(
+      engine.speak(const SpeechUtterance(id: 'failed', text: '실패할 문장')),
+      throwsA(
+        isA<SpeechEngineException>().having(
+          (error) => error.code,
+          'code',
+          'speak_failed',
+        ),
+      ),
+    );
+
+    platformErrors.clear();
+    await engine.speak(const SpeechUtterance(id: 'recovered', text: '복구 문장'));
+    await _sendPluginCallback(const MethodCall('speak.onStart'));
+    await _sendPluginCallback(const MethodCall('speak.onComplete'));
+
+    expect(events.map((event) => (event.utteranceId, event.kind)), [
+      ('failed', SpeechEngineEventKind.failed),
+      ('recovered', SpeechEngineEventKind.started),
+      ('recovered', SpeechEngineEventKind.completed),
+    ]);
+
+    await subscription.cancel();
+    await engine.dispose();
+  });
+
+  test(
+    'does not let a failed stop block the successor callback queue',
+    () async {
+      platformErrors['stop'] = PlatformException(code: 'channel_failed');
+      final engine = FlutterTtsSpeechEngine();
+      final events = <SpeechEngineEvent>[];
+      final subscription = engine.events.listen(events.add);
+
+      await engine.speak(const SpeechUtterance(id: 'stuck', text: '멈춤 실패'));
+      await expectLater(
+        engine.stop(),
+        throwsA(
+          isA<SpeechEngineException>().having(
+            (error) => error.code,
+            'code',
+            'stop_failed',
+          ),
+        ),
+      );
+
+      platformErrors.clear();
+      await engine.speak(const SpeechUtterance(id: 'successor', text: '후속 문장'));
+      await _sendPluginCallback(const MethodCall('speak.onStart'));
+      await _sendPluginCallback(const MethodCall('speak.onComplete'));
+
+      expect(events.map((event) => (event.utteranceId, event.kind)), [
+        ('stuck', SpeechEngineEventKind.failed),
+        ('successor', SpeechEngineEventKind.started),
+        ('successor', SpeechEngineEventKind.completed),
+      ]);
 
       await subscription.cancel();
       await engine.dispose();

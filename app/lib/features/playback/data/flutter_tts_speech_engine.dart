@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:flutter_tts/flutter_tts.dart';
@@ -14,9 +15,13 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
   final FlutterTts _plugin;
   final _events = StreamController<SpeechEngineEvent>.broadcast();
   final _pluginVoices = <String, _PluginVoice>{};
-  final _terminalUtteranceIds = <String>{};
 
-  String? _currentUtteranceId;
+  // flutter_tts omits native utterance IDs from terminal callbacks. Keep
+  // terminalized stop slots until their native callback drains so it cannot be
+  // attributed to the next utterance.
+  final _pluginUtterances = ListQueue<_PluginUtterance>();
+
+  _PluginUtterance? _currentUtterance;
   bool _isDisposed = false;
 
   @override
@@ -80,7 +85,8 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
       await stop();
     } finally {
       _isDisposed = true;
-      _currentUtteranceId = null;
+      _currentUtterance = null;
+      _pluginUtterances.clear();
       await _events.close();
     }
   }
@@ -157,22 +163,31 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
   @override
   Future<void> speak(SpeechUtterance utterance) async {
     _ensureActive();
-    if (_currentUtteranceId != null) {
+    if (_currentUtterance != null) {
       await stop();
     }
 
-    _terminalUtteranceIds.remove(utterance.id);
-    _currentUtteranceId = utterance.id;
+    final pluginUtterance = _PluginUtterance(utterance.id);
+    _pluginUtterances.addLast(pluginUtterance);
+    _currentUtterance = pluginUtterance;
     try {
       final result = await _plugin.speak(utterance.text);
       if (result == 0 || result == false) {
-        _terminalize(SpeechEngineEvent.failed(utterance.id, 'speak_rejected'));
+        _pluginUtterances.remove(pluginUtterance);
+        _terminalize(
+          pluginUtterance,
+          SpeechEngineEvent.failed(utterance.id, 'speak_rejected'),
+        );
         throw const SpeechEngineException('speak_rejected');
       }
     } on SpeechEngineException {
       rethrow;
     } catch (_) {
-      _terminalize(SpeechEngineEvent.failed(utterance.id, 'speak_failed'));
+      _pluginUtterances.remove(pluginUtterance);
+      _terminalize(
+        pluginUtterance,
+        SpeechEngineEvent.failed(utterance.id, 'speak_failed'),
+      );
       throw const SpeechEngineException('speak_failed');
     }
   }
@@ -182,70 +197,83 @@ final class FlutterTtsSpeechEngine implements SpeechEngine {
     if (_isDisposed) {
       return;
     }
-    final utteranceId = _currentUtteranceId;
+    final utterance = _currentUtterance;
     try {
       _requirePluginSuccess(await _plugin.stop(), code: 'stop_failed');
     } catch (_) {
-      if (utteranceId != null) {
-        _terminalize(SpeechEngineEvent.failed(utteranceId, 'stop_failed'));
+      if (utterance != null) {
+        _terminalize(
+          utterance,
+          SpeechEngineEvent.failed(utterance.id, 'stop_failed'),
+        );
+        // A failed native stop may never produce its terminal callback. Do
+        // not leave the tombstone at the head of the FIFO callback queue.
+        _pluginUtterances.remove(utterance);
       }
       throw const SpeechEngineException('stop_failed');
     }
-    if (utteranceId != null && !_terminalUtteranceIds.contains(utteranceId)) {
-      _terminalize(SpeechEngineEvent.cancelled(utteranceId));
+    if (utterance != null) {
+      _terminalize(utterance, SpeechEngineEvent.cancelled(utterance.id));
     }
   }
 
   void _registerCallbacks() {
     _plugin.setStartHandler(() {
-      _emitForCurrent(SpeechEngineEvent.started);
+      _emitForNextPluginUtterance(SpeechEngineEvent.started);
     });
     _plugin.setProgressHandler((_, start, end, _) {
-      final utteranceId = _currentUtteranceId;
-      if (utteranceId == null ||
-          _terminalUtteranceIds.contains(utteranceId) ||
+      final utterance = _nextPluginUtterance;
+      if (utterance == null ||
+          utterance.terminalized ||
           start < 0 ||
           end < start) {
         return;
       }
-      _emit(SpeechEngineEvent.progress(utteranceId, start: start, end: end));
+      _emit(SpeechEngineEvent.progress(utterance.id, start: start, end: end));
     });
     _plugin.setCompletionHandler(() {
-      _terminalizeForCurrent(SpeechEngineEvent.completed);
+      _terminalizeNextPluginUtterance(SpeechEngineEvent.completed);
     });
     _plugin.setCancelHandler(() {
-      _terminalizeForCurrent(SpeechEngineEvent.cancelled);
+      _terminalizeNextPluginUtterance(SpeechEngineEvent.cancelled);
     });
     _plugin.setErrorHandler((message) {
-      _terminalizeForCurrent(
+      _terminalizeNextPluginUtterance(
         (id) => SpeechEngineEvent.failed(id, _normalizePluginError(message)),
       );
     });
   }
 
-  void _emitForCurrent(SpeechEngineEvent Function(String) createEvent) {
-    final utteranceId = _currentUtteranceId;
-    if (utteranceId == null || _terminalUtteranceIds.contains(utteranceId)) {
+  _PluginUtterance? get _nextPluginUtterance =>
+      _pluginUtterances.isEmpty ? null : _pluginUtterances.first;
+
+  void _emitForNextPluginUtterance(
+    SpeechEngineEvent Function(String) createEvent,
+  ) {
+    final utterance = _nextPluginUtterance;
+    if (utterance == null || utterance.terminalized) {
       return;
     }
-    _emit(createEvent(utteranceId));
+    _emit(createEvent(utterance.id));
   }
 
-  void _terminalizeForCurrent(SpeechEngineEvent Function(String) createEvent) {
-    final utteranceId = _currentUtteranceId;
-    if (utteranceId == null) {
+  void _terminalizeNextPluginUtterance(
+    SpeechEngineEvent Function(String) createEvent,
+  ) {
+    if (_pluginUtterances.isEmpty) {
       return;
     }
-    _terminalize(createEvent(utteranceId));
+    final utterance = _pluginUtterances.removeFirst();
+    _terminalize(utterance, createEvent(utterance.id));
   }
 
-  void _terminalize(SpeechEngineEvent event) {
-    if (_terminalUtteranceIds.contains(event.utteranceId)) {
+  void _terminalize(_PluginUtterance utterance, SpeechEngineEvent event) {
+    if (utterance.terminalized) {
       return;
     }
-    _terminalUtteranceIds.add(event.utteranceId);
-    if (_currentUtteranceId == event.utteranceId) {
-      _currentUtteranceId = null;
+    utterance.terminalized = true;
+    if (identical(_currentUtterance, utterance)) {
+      _currentUtterance = null;
     }
     _emit(event);
   }
@@ -307,4 +335,11 @@ final class _PluginVoice {
 
   final InstalledVoice voice;
   final Map<String, String> configuration;
+}
+
+final class _PluginUtterance {
+  _PluginUtterance(this.id);
+
+  final String id;
+  bool terminalized = false;
 }

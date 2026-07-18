@@ -158,6 +158,9 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 
 ### 5.3 TTS adapter 필수 테스트
 
+- stop 뒤 새 발화를 시작한 다음 이전 발화의 `cancelled` 또는 `completed`가 늦게 도착해도 새 발화에 귀속하지 않음
+- 명시적 `speak()`가 기존 발화를 자동 정지한 경우에도 이전 terminal을 먼저 소모하고 다음 발화 callback을 보존함
+- plugin이 발화를 동기적으로 거부하거나 호출 예외를 내면 해당 callback slot을 제거해 다음 정상 발화 callback을 가로막지 않음
 - Android `TextToSpeech`의 `ERROR_NOT_INSTALLED_YET`, network/timeout, output, service, synthesis와 invalid request 숫자를 app-owned code로 정규화
 - 알 수 없는 숫자와 callback 문자열은 `platform_speech_error`로 축소하고 원문을 event/UI에 노출하지 않음
 - 정규화한 code마다 사용자가 취할 수 있는 다음 행동을 한국어 메시지로 제공

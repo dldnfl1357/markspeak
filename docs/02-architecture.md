@@ -141,6 +141,8 @@ abstract interface class SpeechEngine {
 
 앱의 재생 상태는 plugin callback을 그대로 노출하지 않고 이 이벤트로 정규화한다.
 
+현재 `flutter_tts` 4.2.5는 Android/iOS native callback이 가진 utterance 식별자를 Dart terminal callback에 전달하지 않는다. adapter는 callback 도착 시점의 “현재 발화”를 붙이지 않고, plugin에 제출한 순서의 callback slot을 유지한다. 앱이 `stop()` 성공을 먼저 `cancelled`로 확정해도 해당 slot은 native terminal callback이 도착할 때까지 tombstone으로 남겨, 다음 발화를 시작한 뒤 도착한 이전 `cancelled`/`completed`가 새 utterance를 종료하지 못하게 한다. plugin이 발화 식별자를 전달하게 되면 FIFO 추론 대신 식별자를 직접 검증하는 방식을 우선한다. native callback 순서와 누락 여부는 실제 기기 platform smoke gate로 계속 확인한다.
+
 `getInstalledVoices()`는 plugin 원본 map을 그대로 노출하지 않는다. Android의 `network_required`가 boolean 또는 문자열 `"0"`/`"1"`일 수 있음을 정규화하고, `notInstalled` feature가 있는 항목은 제외한 뒤 안정적인 app-owned voice ID와 locale을 반환한다. 명시된 voice는 network 연결이 필요하지 않고 `_`/`-`와 대소문자를 정규화한 locale이 설정과 같을 때만 사용할 수 있다. adapter는 이 조건을 plugin mutation 전에 확인하고, `PlaybackSession`은 조건을 만족하지 않는 저장 voice를 locale 기본 음성으로 폴백한다. `configure()`는 plugin이 locale 또는 voice 선택을 `0`/`false`로 거부하면 `voice_unavailable`, 속도·음높이·볼륨을 거부하면 `configuration_failed`를 던져야 한다. `stop()`의 `0`/`false` 결과도 `stop_failed`로 처리한다. 설정·정지 실패를 성공이나 늦은 발화 오류로 숨기지 않는다.
 
 Android `TextToSpeech`의 숫자 오류는 adapter 밖으로 그대로 보내지 않는다. 현재 `flutter_tts` 4.2.5가 전달하는 고정 callback 형식을 완전히 일치시킨 경우에만 아래 app-owned code로 바꾸고, 형식이나 숫자가 알려지지 않았으면 `platform_speech_error`로 축소한다. callback 원문은 UI나 로그에 넣지 않는다.
