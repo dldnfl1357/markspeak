@@ -12,18 +12,18 @@
 
 | 항목 | 현재 상태 |
 | --- | --- |
-| 최근 완료 구현 | `2bcbecf`에서 중복 복사본 restore 성공 뒤 recency metadata 쓰기가 실패해도 repaired file과 기존 metadata·progress를 보존하고, 재시도가 restore를 반복하지 않은 채 recency 갱신에 수렴하는 계약을 병합했다. |
-| 자동 검증 기준선 | Dart 62개 파일 format 통과, `flutter analyze` 경고 없음, `flutter test` 158개 통과, Android debug AAB와 iOS Simulator debug 앱 빌드 통과다. |
+| 최근 완료 구현 | `9f6d2a3`에서 recency 실패 뒤 SQLite/repository 재개방과 startup recovery를 거쳐도 repaired copy를 보존하고 restore 없는 재시도에 수렴하도록 검증했다. 이 과정에서 성공 응답과 DB row의 document 시각 정밀도 불일치를 UTC millisecond 정규화로 수정했다. |
+| 자동 검증 기준선 | Dart 62개 파일 format 통과, `flutter analyze` 경고 없음, `flutter test` 159개 통과, Android debug AAB와 iOS Simulator debug 앱 빌드 통과다. |
 | 출시 상태 | MVP 기능과 로컬 자동 검증은 완료됐지만 원격 CI, 실제 Android/iOS 기기, 실제 서명·Internal/TestFlight 업로드는 아직 검증되지 않았다. |
 | 원격 차단 요인 | 2026-07-18 재확인한 GitHub CLI token scope는 `gist`, `read:org`, `repo`뿐이다. `.github/workflows/` push에 필요한 `workflow` scope가 없어 `origin/work`는 `373c367`에 머물러 있다. |
-| 다음 로컬 안정화 작업 | recency 실패 직후 repository와 SQLite를 닫고 재개방해 startup recovery가 repaired copy를 보존하고 프로세스 경계 재시도도 restore 없이 recency 갱신에 수렴하는지 검증한다. |
+| 다음 로컬 안정화 작업 | microsecond가 있는 clock fixture로 최초 import·중복 import·open의 반환 document와 SQLite 재조회 timestamp가 모두 UTC millisecond로 일치하는 집중 계약을 추가한다. |
 
 위의 다음 로컬 안정화 작업은 아직 구현 완료로 간주하지 않는다.
 
 ### 누적 구현·검증 요약
 
 - 문서 가져오기부터 Markdown 표시, 온디바이스 TTS 재생, 진행 위치 복원까지 MVP 핵심 흐름이 구현됐다.
-- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 158개로 검증했다.
+- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 159개로 검증했다.
 - UTF-8 1 MiB 이상 Markdown 컴파일을 별도 Dart isolate로 분리했고, 결정적 1/5 MiB benchmark와 CI 응답성 예산으로 UI isolate 동기 파싱 재유입을 차단한다.
 - Android release candidate의 process-cold Activity 표시 `TotalTime`을 기본 5회 측정해 median·최악값을 기록하는 도구를 추가했다. debug·미설치·비정상 timing은 실패시키고 Emulator와 실제 기기 근거를 구분한다. 이 값은 문서 목록 준비 완료가 아니므로 NFR-001 실제 기기 QA를 대체하지 않는다.
 - 빈/채워진 문서 목록, reader light/dark, 설정과 개인정보 화면은 Flutter의 label·Android/iOS tap target·text contrast 지침을 통과하며 200% 글자 핵심 흐름도 자동 검증한다.
@@ -54,6 +54,8 @@
 - atomic rename 실패 뒤 임시 파일 삭제까지 실패하면 cleanup 예외가 `file_write_failed`/`file_restore_failed` 또는 app-owned move 오류를 가리는 문제를 차단했다. best-effort cleanup으로 최초 오류와 기존 destination을 보존하고, 남은 safe-ID `.part`는 실제 database 재개방을 포함한 다음 repository startup에서 정리한다.
 - 중복 복사본 복구가 `exists` 결과에 따라 create와 replace를 선택해 검사 직후 파일 상태가 바뀌면 충돌 또는 missing 오류가 날 수 있는 경합을 제거했다. file store는 destination을 선조회하지 않는 atomic restore 한 연산으로 누락이면 생성하고 존재하면 교체하며, 별도 existence query를 interface에서 제거해 repository가 TOCTOU 분기를 다시 만들지 못하게 한다.
 - 중복 복사본 restore는 성공했지만 recency metadata write가 실패한 부분 성공에서 정상 파일을 손상 상태로 rollback하지 않고 `database_write_failed`를 보존한다. 같은 source 재시도는 repaired copy를 검증해 restore 호출을 1회로 유지하면서 기존 ID·progress와 문서 row 하나를 보존하고 recency만 갱신한다.
+- recency 실패 직후 실제 SQLite handle과 repository를 닫고 production startup recovery로 재개방해도 metadata가 있는 repaired `.md`는 orphan으로 오판되지 않고 유지된다. 재개방 뒤 중복 import도 restore 누계 1회를 유지하며 기존 progress와 row 하나를 보존하고 recency를 완료한다.
+- 기본 `DateTime.now()`의 microsecond가 성공 응답에는 남지만 SQLite INTEGER 재조회에서는 millisecond 아래가 사라지는 불일치를 재개방 테스트로 재현했다. repository clock을 UTC millisecond로 정규화해 반환 document와 authoritative row의 `lastOpenedAt`을 정확히 일치시켰다.
 - P0의 FR 12개와 NFR 8개를 자동 test·checker·build 또는 실제 기기 QA에 연결했다. 요구사항 행 digest, ID 누락·중복·순서와 repository-local 근거 경로를 CI 계약으로 고정한다.
 - Git tracked/untracked documentation 18개의 fenced code, local link와 Markdown heading anchor를 CI에서 검사한다. compiler fixture는 의도적으로 malformed Markdown과 미존재 asset을 포함하므로 제품 문서 corpus에서 분리한다.
 - Git 추적 대상의 signing·service-account·environment 파일과 private-key 본문을 차단하고, production Dart logging은 원문·파일명·경로를 포함하지 않는 metadata-only 진단 1곳만 allowlist한다.
@@ -82,7 +84,7 @@
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
 | 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `2bcbecf` duplicate repair retry contract merge 이후 최종 상태 문서 갱신 |
+| 로컬 통합 브랜치 | `work` — `9f6d2a3` duplicate repair restart resilience merge 이후 최종 상태 문서 갱신 |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -126,11 +128,12 @@
 | atomic cleanup 원인 오류 보존 커밋 | `c06cab2` `fix(storage): preserve atomic operation failures` |
 | atomic 중복 복사본 복원 커밋 | `0bfff52` `fix(storage): make duplicate restore atomic` |
 | 중복 복사본 복원 재시도 커밋 | `d1e36ea` `test(storage): verify duplicate repair retries` |
+| 중복 복사본 재개방 복원력 커밋 | `f8c9038` `fix(storage): stabilize duplicate retries across restart` |
 | 2026-07-18 진행 체크포인트 커밋 | `b3c7d27` `docs(status): add July 18 progress checkpoint` |
 | 현재 로컬 브랜치 | `work` |
 | 원격 Actions 실행 | 없음 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants, duplicate import copy recovery, repository initialization error safety, repository provider disposal safety, internal document copy integrity, internal copy size preflight, corrupt duplicate copy repair, bounded internal copy read, document open side-effect ordering, atomic cleanup failure preservation, atomic duplicate copy restore와 duplicate repair retry contract를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-18 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 최종 상태 문서 커밋까지 포함한 로컬 `work`는 131개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants, duplicate import copy recovery, repository initialization error safety, repository provider disposal safety, internal document copy integrity, internal copy size preflight, corrupt duplicate copy repair, bounded internal copy read, document open side-effect ordering, atomic cleanup failure preservation, atomic duplicate copy restore, duplicate repair retry contract와 duplicate repair restart resilience를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-18 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 최종 상태 문서 커밋까지 포함한 로컬 `work`는 134개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -152,7 +155,7 @@
 - `app/lib/features/documents/data/document_database.dart`, `app/test/features/documents/data/document_database_test.dart`: schema migration, progress cascade·재개방, document/progress mutation 전 write invariant, authoritative document row fail-closed 검증, 손상 progress row 격리/self-heal, close 실패 재시도·동시 호출 병합 계약
 - `app/lib/features/documents/data/document_storage_layout.dart`: import ID, 내부 상대 경로, artifact 이름과 metadata 경로가 공유하는 단일 storage layout 계약
 - `app/lib/features/documents/data/document_file_store.dart`, `app/test/features/documents/data/document_file_store_test.dart`: lexical containment와 기존 하위 경로 symbolic link 거부, 누락을 표현하는 길이 조회, unbounded API 없는 최대 `limit + 1` byte stream read, 생성 전용 atomic write와 존재 여부 선조회 없는 create-or-replace atomic restore, 이중 실패에서 원인 오류·destination 보존과 best-effort temporary cleanup, managed import artifact 열거와 삭제 staging/rollback/commit의 앱 저장소 경계 계약
-- `app/lib/features/documents/data/local_document_repository.dart`, 관련 repository 테스트: 전체 byte read 전 내부 복사본 누락·metadata 크기 불일치·5 MiB 상한 사전 검증, stat/read 성장 경합의 bounded read와 이후 NUL·SHA-256·UTF-8 검증, 본문·progress read 뒤 recency write 순서, startup recovery 완료 뒤 instance 공개와 원인 오류 보존, 같은 hash 재입력 시 유실 또는 손상된 내부 복사본의 단일 atomic restore 선복구, restore/recency 부분 성공 뒤 durable repair와 멱등 재시도, 중단 import artifact와 delete staging 복구, metadata 삭제 전 rollback, 삭제 commit 뒤 staged 파일 정리 실패의 논리 성공, close 실패 뒤 접근 차단·재시도 계약
+- `app/lib/features/documents/data/local_document_repository.dart`, 관련 repository 테스트: 전체 byte read 전 내부 복사본 누락·metadata 크기 불일치·5 MiB 상한 사전 검증, stat/read 성장 경합의 bounded read와 이후 NUL·SHA-256·UTF-8 검증, 본문·progress read 뒤 recency write 순서, startup recovery 완료 뒤 instance 공개와 원인 오류 보존, 같은 hash 재입력 시 유실 또는 손상된 내부 복사본의 단일 atomic restore 선복구, restore/recency 부분 성공 뒤 durable repair와 동일 프로세스·SQLite 재개방 멱등 재시도, 반환/저장 document 시각의 UTC millisecond 정합성, 중단 import artifact와 delete staging 복구, metadata 삭제 전 rollback, 삭제 commit 뒤 staged 파일 정리 실패의 논리 성공, close 실패 뒤 접근 차단·재시도 계약
 - `app/lib/providers.dart`, `app/test/providers_test.dart`: repository factory override, 생성 대기 중 dispose 뒤 late instance 정리, 생성·폐기 교차 시 단일 cleanup과 backend close 실패의 bounded retry 계약
 - `app/lib/features/settings/data/shared_preferences_reader_preferences_store.dart`, 관련 unit/integration 테스트: versioned 단일 payload commit, legacy 다중 key 호환 load와 손상/미지원 payload 기본값 폴백 계약
 - `app/lib/core/presentation/error_messages.dart`, `app/test/core/presentation/error_messages_test.dart`: 정규화된 TTS 오류별 행동 가능한 한국어 안내와 알 수 없는 code의 안전한 폴백
@@ -233,7 +236,7 @@
 | Flutter/Dart | Flutter 3.44.6, Dart 3.12.2 |
 | `dart format --output=none --set-exit-if-changed .` | 62개 Dart 파일, 변경 0건 |
 | `flutter analyze` | 문제 0건 |
-| `flutter test` | 158개 테스트 통과 |
+| `flutter test` | 159개 테스트 통과 |
 | `FlutterTtsSpeechEngine` adapter 계약 | Android 문자열 `network_required`의 `0`/`1` 정규화, `notInstalled` 제외, locale·voice·속성·stop 거부, online/locale 불일치 voice의 mutation 전 거부, Android 오류 숫자 정규화와 stop 실패 중 dispose stream 정리를 포함한 12개 통과 |
 | TTS 오류 메시지 계약 | 정규화된 7개 오류 code의 행동 가능한 한국어 안내와 알 수 없는 code의 원문 비노출 폴백 1개 통과 |
 | 재생 실패 복구 계약 | 설정·stop 실패 시 `isPrepared=false`, play/previous/next 차단, 새 open 성공 뒤 복구, session/adapter dispose 실패 중 stream 종료를 state machine unit 3개·adapter unit 2개·widget 1개로 검증 |
@@ -253,11 +256,12 @@
 | DB write invariant 계약 | traversal ID, 경로 포함 표시명, ID 불일치 local path, 비-SHA-256 hash, 비-UTF-8 encoding Document 5종이 `database_invalid_document`로 mutation 0건, storage ID가 아닌 progress가 `database_invalid_progress`로 row 0건인 실제 SQLite unit 2개 통과 |
 | 중복 import 복사본 복구 계약 | 같은 hash metadata의 내부 복사본을 삭제한 뒤 재입력하면 기존 ID·metadata를 재사용하면서 atomic restore가 파일을 만들고 열 수 있다. 같은 길이의 hash 변조 복사본도 같은 restore가 교체하며 기존 progress를 유지한다. 누락·손상 restore 실패를 각각 주입하면 `file_restore_failed`를 반환하고 기존 destination 상태·최근 열람 시각·metadata·progress를 보존하는 repository unit 4개가 통과했다. file adapter unit 3개로 동일 restore의 누락 생성·기존 교체와 rename 실패 시 기존 파일 보존·임시 파일 정리를 확인했고 symbolic-link restore도 거부한다. 별도 existence query를 interface에서 제거했으므로 repository는 `exists → mutation` 분기를 만들 수 없다. 수정 전 누락 재입력 직후 `PathNotFoundException`과 손상 재입력의 거짓 성공을 재현했고, create/replace 선택 사이 상태 변경 가능성은 단일 연산 계약으로 구조적으로 제거 |
 | 중복 복구 recency 부분 성공 계약 | 손상 copy의 atomic restore 성공 뒤 `database_write_failed`를 주입해 repaired file, 기존 last-opened metadata와 progress 전 필드를 보존하고 오류를 반환한다. 같은 source 재시도는 restore 호출 누계 1회, recency write 2회로 정상화되며 기존 ID와 document row 한 건·progress를 유지하는 repository unit 1개 통과 |
+| 중복 복구 재개방·시각 정밀도 계약 | 같은 부분 성공 직후 SQLite/repository를 닫고 production startup recovery로 재개방해 repaired file·기존 metadata/progress 보존, restore 누계 1회와 recency write 1회인 후속 성공을 repository unit 1개로 검증했다. 수정 전 기본 clock의 microsecond가 반환 document에만 남아 재조회 row와 달랐고, UTC millisecond 정규화 뒤 정확히 일치함을 확인 |
 | 내부 복사본 read-time 무결성 계약 | 누락 파일과 크기 변경·동일 길이 hash 변경·NUL 주입 3종을 `corrupt_document_copy`로 거부하고 metadata·progress·손상 파일·최근 열람 시각을 보존한다. 크기 변경은 byte read 전에 거부되고 hash/NUL 검증만 본문을 읽는 것을 fake store call count로 확인했다. 5 MiB 초과 변조본도 본문 read 0회로 거부하며 파일과 최근 열람 시각을 보존하는 repository unit 1개, 삭제 후 원본 재가져오기 안내 unit 1개가 통과했다. 수정 전 변경 본문이 정상 open되거나 oversized 본문을 먼저 메모리에 읽던 경로 확인 |
 | 내부 복사본 bounded read 계약 | file adapter가 요청 limit을 넘는 파일을 초과 감지용 1 byte에서 `file_read_limit_exceeded`로 중단하는 unit 1개, 길이 조회 직후 파일을 1 byte 늘리는 경합에서도 repository가 `corrupt_document_copy`로 정규화하고 metadata·progress·최근 열람 시각을 보존하는 unit 1개 통과. 수정 전 stat 뒤 커진 전체 파일이 unbounded `readAsBytes`에 도달하던 경로 확인 |
 | 문서 열기 side-effect ordering 계약 | 실제 SQLite delegate의 progress read 실패를 주입해 `updateLastOpenedAt` 0회, 내부 파일·metadata·progress·최근 열람 시각 보존을 repository unit 1개로 검증. 수정 전 실패한 open이 recency를 먼저 갱신하던 경로 확인 |
 | atomic 임시 파일 이중 실패 계약 | write/restore move 실패와 temporary cleanup 실패를 함께 주입해 최초 app-owned/fallback 오류와 기존 destination 보존, 완전한 `.part` 잔류를 file adapter unit 2개로 검증했다. 실제 SQLite를 닫고 재개방한 production startup recovery가 metadata 없는 safe-ID `.part`를 정리하는 repository unit 1개 통과. 수정 전 cleanup `FileSystemException`이 원인 오류를 가리던 경로 확인 |
-| 2026-07-18 진행 문서 계약 | duplicate repair retry contract 최종본에서 Markdown 18개 링크·code fence·heading anchor, P0 요구사항 20개 추적성, Git 추적 경로 225개 중 text 184개의 민감정보·production logging 검사를 재실행해 통과 |
+| 2026-07-18 진행 문서 계약 | duplicate repair restart resilience 최종본에서 Markdown 18개 링크·code fence·heading anchor, P0 요구사항 20개 추적성, Git 추적 경로 225개 중 text 184개의 민감정보·production logging 검사를 재실행해 통과 |
 | P0 요구사항 추적성 계약 | FR 12개·NFR 8개의 digest, ID 누락·중복·순서, 자동/수동 근거와 repository-local 경로 검사 통과 |
 | Markdown 문서 무결성 계약 | fixture를 제외한 Git Markdown 18개의 code fence·local link·heading anchor 통과. 임시 probe의 unclosed fence, missing file, missing anchor를 각각 의도대로 거부한 뒤 probe 제거 |
 | 민감정보·logging 계약 | 225개 Git 추적 경로 중 184개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
@@ -359,7 +363,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 
 ### 저장소에서 이어서 개발할 작업
 
-1. recency write 실패 직후 repository/SQLite를 닫고 재개방한 뒤 startup recovery와 중복 import 재시도가 repaired copy·metadata·progress를 보존하는지 검증한다.
+1. microsecond clock으로 import·duplicate import·open의 반환 document와 재조회 metadata timestamp가 UTC millisecond로 정확히 일치하는 집중 회귀 테스트를 추가한다.
 2. GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 누적 로컬 커밋을 `work`에 비강제 push한다.
 3. GitHub Actions의 release configuration, app quality, iOS Simulator job을 실제 원격 runner에서 통과시킨다.
 4. Google Play Console에서 feature graphic의 실제 crop과 listing icon 병치를 검토하고 승인한다.
@@ -383,7 +387,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 
 ## 9. 다음 실행 순서
 
-1. atomic restore 뒤 recency write 실패 상태에서 database와 repository를 재개방하고 startup recovery 뒤 restore 없는 재시도 수렴을 검증한다.
+1. import·duplicate import·open 세 경로의 timestamp 정밀도 계약을 microsecond clock fixture로 검증한다.
 2. GitHub OAuth `workflow` scope를 승인하고 로컬 `work`의 누적 merge를 원격에 반영해 CI 결과를 확인한다.
 3. Google Play feature graphic과 Android/iOS screenshot 후보를 각 store preview에서 확인한다.
 4. iOS/Android screenshot 후보를 실제 RC로 재캡처해 승인한다.
@@ -479,7 +483,7 @@ FLUTTER_BIN=/absolute/path/to/flutter scripts/capture-android-store-screenshots.
 현재 판정은 **출시 불가, 내부 개발 계속 가능**이다.
 
 - [x] MVP 핵심 기능 구현
-- [x] unit/widget 158개, Android 설정·진행 import/relaunch 통합 1개, iOS 기본 통합 2개와 platform callback smoke 2개, analyze, Android debug, iOS Simulator 로컬 통과
+- [x] unit/widget 159개, Android 설정·진행 import/relaunch 통합 1개, iOS 기본 통합 2개와 platform callback smoke 2개, analyze, Android debug, iOS Simulator 로컬 통과
 - [x] Android release signing fail-closed 로컬 검증
 - [x] tag/build/rollout 계약과 Fastlane lane fail-closed 로컬 검증
 - [x] Play Internal/TestFlight 및 required-reviewer production workflow 구현
