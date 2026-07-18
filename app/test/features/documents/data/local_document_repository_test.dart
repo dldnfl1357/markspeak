@@ -82,6 +82,48 @@ void main() {
     expect(opened.document.encoding, 'utf-8');
   });
 
+  test('document timestamps match persisted UTC millisecond values', () async {
+    now = DateTime.utc(2026, 7, 16, 10, 0, 0, 123, 456);
+    final importedAt = DateTime.utc(2026, 7, 16, 10, 0, 0, 123);
+
+    final imported = await repository.importSource(
+      _MemoryDocumentSource.text('first.md', '시각 정밀도'),
+    );
+
+    expect(imported.document.importedAt, importedAt);
+    expect(imported.document.importedAt.isUtc, isTrue);
+    expect(imported.document.lastOpenedAt, importedAt);
+    expect(imported.document.lastOpenedAt.isUtc, isTrue);
+    var persisted = (await repository.listDocuments()).single;
+    expect(persisted.importedAt, imported.document.importedAt);
+    expect(persisted.lastOpenedAt, imported.document.lastOpenedAt);
+
+    now = DateTime.utc(2026, 7, 16, 11, 0, 0, 234, 567);
+    final duplicateOpenedAt = DateTime.utc(2026, 7, 16, 11, 0, 0, 234);
+    final duplicate = await repository.importSource(
+      _MemoryDocumentSource.text('duplicate.md', '시각 정밀도'),
+    );
+
+    expect(duplicate.alreadyImported, isTrue);
+    expect(duplicate.document.importedAt, importedAt);
+    expect(duplicate.document.lastOpenedAt, duplicateOpenedAt);
+    expect(duplicate.document.lastOpenedAt.isUtc, isTrue);
+    persisted = (await repository.listDocuments()).single;
+    expect(persisted.importedAt, duplicate.document.importedAt);
+    expect(persisted.lastOpenedAt, duplicate.document.lastOpenedAt);
+
+    now = DateTime.utc(2026, 7, 16, 12, 0, 0, 345, 678);
+    final openedAt = DateTime.utc(2026, 7, 16, 12, 0, 0, 345);
+    final opened = await repository.openDocument(imported.document.id);
+
+    expect(opened.document.importedAt, importedAt);
+    expect(opened.document.lastOpenedAt, openedAt);
+    expect(opened.document.lastOpenedAt.isUtc, isTrue);
+    persisted = (await repository.listDocuments()).single;
+    expect(persisted.importedAt, opened.document.importedAt);
+    expect(persisted.lastOpenedAt, opened.document.lastOpenedAt);
+  });
+
   test('same hash reuses the existing document and updates recency', () async {
     final first = await repository.importSource(
       _MemoryDocumentSource.text('first.md', '같은 내용'),
