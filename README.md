@@ -59,6 +59,11 @@ flutter build appbundle --debug
 ```bash
 flutter test integration_test/import_and_play_test.dart -d <device-id>
 flutter test integration_test/store_screenshot_test.dart -d <simulator-udid>
+# CI와 같은 iOS 단일 app launch 검증
+ruby ../scripts/run-ios-simulator-test.rb \
+  --timeout-seconds 600 \
+  <simulator-udid> \
+  integration_test/ios_ci_suite_test.dart
 ```
 
 서명된 non-debuggable Android 릴리스 후보의 process-cold Activity 표시 시간을 기본 5회 측정한다. 결과는 document-list 준비 완료가 아닌 Android `TotalTime` 진단값이므로 실제 화면 기준 NFR 판정을 대체하지 않는다.

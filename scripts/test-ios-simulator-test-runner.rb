@@ -8,6 +8,11 @@ ROOT = File.expand_path("..", __dir__)
 RUNNER = File.join(ROOT, "scripts", "run-ios-simulator-test.rb")
 TEST_PATH = "integration_test/import_and_play_test.dart"
 DEVICE_ID = "44BC051B-4A1F-482D-8585-6339DD53E8B6"
+IOS_SUITE = File.join(ROOT, "app", "integration_test", "ios_ci_suite_test.dart")
+IOS_WORKFLOWS = [
+  File.join(ROOT, ".github", "workflows", "ci.yml"),
+  File.join(ROOT, ".github", "workflows", "release-beta.yml"),
+].freeze
 
 def assert!(condition, message)
   raise message unless condition
@@ -73,6 +78,30 @@ def run_runner(
   end
 
   [stdout, stderr, status, flutter_log, xcrun_log, flutter_term_log]
+end
+
+suite_source = File.read(IOS_SUITE)
+import_registration = suite_source.index("registerImportAndPlaybackIntegrationTest();")
+screenshot_registration = suite_source.index("registerStoreScreenshotIntegrationTest();")
+assert!(import_registration, "The iOS CI suite must register the import integration flow.")
+assert!(screenshot_registration, "The iOS CI suite must register the screenshot integration flow.")
+assert!(
+  import_registration < screenshot_registration,
+  "The stateful import flow must run before the synthetic screenshot flow.",
+)
+
+IOS_WORKFLOWS.each do |workflow_path|
+  workflow_source = File.read(workflow_path)
+  assert!(
+    workflow_source.include?("ruby ../scripts/run-ios-simulator-test.rb") &&
+      workflow_source.include?("--timeout-seconds 600") &&
+      workflow_source.include?("integration_test/ios_ci_suite_test.dart"),
+    "#{File.basename(workflow_path)} must run the bounded single-launch iOS suite.",
+  )
+  assert!(
+    !workflow_source.include?("flutter test integration_test/store_screenshot_test.dart"),
+    "#{File.basename(workflow_path)} must not restore the flaky second iOS app launch.",
+  )
 end
 
 Dir.mktmpdir("markspeak-ios-test-runner-") do |directory|

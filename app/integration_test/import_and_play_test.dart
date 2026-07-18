@@ -21,7 +21,10 @@ import 'package:path/path.dart' as p;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  registerImportAndPlaybackIntegrationTest();
+}
 
+void registerImportAndPlaybackIntegrationTest() {
   testWidgets(
     'imports an external file, restores progress and preferences after relaunch, completes playback, and deletes only the internal copy',
     (tester) async {

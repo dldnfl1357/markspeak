@@ -48,12 +48,16 @@ flutter build appbundle --debug
 CI는 추가로 iOS Simulator 통합 테스트와 build, Android release signing의 fail-closed 동작을 검증한다.
 
 ```bash
-flutter test integration_test/import_and_play_test.dart -d <simulator-udid>
-flutter test integration_test/store_screenshot_test.dart -d <simulator-udid>
+ruby ../scripts/run-ios-simulator-test.rb \
+  --timeout-seconds 600 \
+  <simulator-udid> \
+  integration_test/ios_ci_suite_test.dart
 flutter build ios --simulator --debug
 cd ..
 bash scripts/check-android-release-signing.sh
 ```
+
+CI entrypoint는 import/relaunch와 합성 screenshot 상태 계약을 한 app launch에 등록한다. iOS Simulator의 VM service 발견은 unified log reader에 의존하므로, 테스트 파일마다 앱을 다시 띄워 debug connection 횟수를 늘리지 않는다. 전체 명령이 timeout일 때만 ephemeral Simulator를 초기화해 1회 재시도하고, 테스트 assertion 실패는 재시도하지 않는다. 개별 흐름을 진단할 때는 각 원본 integration test 파일을 직접 실행한다.
 
 ## 3. 브랜치와 변경 단위
 
@@ -119,8 +123,8 @@ Flutter 공식 분류에 맞춰 unit, widget, integration 테스트를 사용한
 | 순수 unit | Markdown compiler, chunker, 상태 머신, fallback, migration 계산, 설정·정지 실패 뒤 제어 차단/재준비, foreground 이탈 pause/no-auto-resume, reader 초기화·설정 저장 중 controller dispose 취소와 engine 정리, 문서 목록 controller의 중복 import·stale load·dispose 경합, repository startup recovery 선완료·원인 오류 보존·cleanup retry, repository provider 생성 대기 중 dispose·close 실패 재시도, repository/database close 실패 재시도와 동시 종료 병합 | 모든 PR |
 | repository unit | fake filesystem/DB를 사용한 import, delete, progress | 모든 PR |
 | widget | 문서 목록, reader, player control, 설정 실패 뒤 비활성화/설정 재적용 복구, Flutter lifecycle의 pause/no-auto-resume, 오류/빈 상태, 접근성 | 모든 PR |
-| integration | 외부 파일 가져오기 → 내부 복사/SQLite → 실제 preferences adapter로 code 정책 저장 → fake engine 재생/진행 저장 → 앱 트리 폐기·DB 재개방 → 설정·다음 구간 복원/완료 → 내부 복사 삭제 | 모든 PR의 iOS Simulator |
-| screenshot integration | 합성 fixture로 빈 목록 → 문서 목록 → reader → 설정 → 개인정보 화면 재현과 PNG capture | 모든 PR의 iOS Simulator, RC 자산 생성 시 host driver |
+| integration | 외부 파일 가져오기 → 내부 복사/SQLite → 실제 preferences adapter로 code 정책 저장 → fake engine 재생/진행 저장 → 앱 트리 폐기·DB 재개방 → 설정·다음 구간 복원/완료 → 내부 복사 삭제 | 모든 PR의 단일-launch iOS Simulator suite |
+| screenshot integration | 합성 fixture로 빈 목록 → 문서 목록 → reader → 설정 → 개인정보 화면 재현과 PNG capture | 모든 PR의 같은 iOS Simulator suite, RC 자산 생성 시 host driver |
 | platform TTS smoke | 설치된 오프라인 음성, 한국어·영어 완료, stop 취소와 callback 불변식 | 각 RC의 Android/iOS 실제 기기에서 opt-in 실행 |
 | 실제 기기 | OS TTS, 파일 선택기, lifecycle, interruption, 장시간 재생 | 릴리스 후보 |
 
