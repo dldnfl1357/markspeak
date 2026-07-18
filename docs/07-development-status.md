@@ -12,8 +12,8 @@
 
 | 항목 | 현재 상태 |
 | --- | --- |
-| 최근 완료 구현 | `flutter_tts`가 terminal callback에서 native utterance ID를 제거하는 조건에서, stop 뒤 늦은 이전 `cancelled`/`completed`를 새 발화로 잘못 귀속하던 경합을 재현했다. adapter가 제출 순서 callback slot과 terminalized tombstone을 유지하도록 수정하고 plugin 거부 정리까지 회귀 테스트로 고정했다. |
-| 자동 검증 기준선 | Flutter 3.44.6/Dart 3.12.2에서 Dart 63개 파일 format, analyze, unit/widget 166개, 전체 line coverage 90.62%, 1 MiB benchmark, Android debug/release AAB, iOS 단일-launch suite 2개·platform TTS smoke 2개·Simulator build, release·privacy·문서·자산 계약이 모두 통과했다. 로컬에서 Android debug APK와 unsigned iOS Simulator 앱도 재빌드했다. |
+| 최근 완료 구현 | `flutter_tts` callback 소유권 경합을 FIFO slot으로 수정한 뒤, iOS release archive가 검출한 Flutter 기본 1px launch placeholder를 제거했다. 앱 아이콘과 같은 결정적 CoreGraphics 소스가 MarkSpeak 전용 96/192/288px launch image를 생성하고 크기·alpha·storyboard 연결을 계약으로 고정한다. |
+| 자동 검증 기준선 | Flutter 3.44.6/Dart 3.12.2에서 Dart 63개 파일 format, analyze, unit/widget 166개, 전체 line coverage 90.62%, 1 MiB benchmark, Android debug/release AAB, iOS 단일-launch suite 2개·platform TTS smoke 2개·Simulator build, release·privacy·문서·자산 계약이 모두 통과했다. 로컬 unsigned iOS release archive도 App Settings Validation과 전용 launch asset 검증을 통과했다. |
 | 출시 상태 | 자동 게이트는 통과했지만 실제 Android/iPhone이 연결되지 않았고 GitHub Pages, store credential, `production` environment도 준비되지 않아 출시 불가 판정을 유지한다. |
 | 원격 CI 상태 | [실행 29651577368](https://github.com/dldnfl1357/markspeak/actions/runs/29651577368)은 iOS debug connection timeout으로 실패했지만, 재실행 [29652450669](https://github.com/dldnfl1357/markspeak/actions/runs/29652450669)은 release configuration·Android 품질/릴리스·iOS 단일-launch suite·unsigned Simulator build·스토어 자산·privacy 검사를 모두 통과했다. |
 | 다음 실행 작업 | Android/iOS 실제 기기에서 TTS callback 순서·가청·오프라인 smoke와 cold-start·접근성·interruption을 검증한 뒤 Pages와 Internal/TestFlight 업로드를 진행한다. |
@@ -76,6 +76,7 @@
 - PR CI, Android release signing의 fail-closed 경로, 잠긴 Fastlane, stable tag 기반 Play Internal/TestFlight workflow와 승인형 production 승격 workflow를 로컬 `work`에 병합하고 검증했다.
 - 앱 안의 개인정보/지원 안내, 한국어·영어 정적 개인정보처리방침과 지원 페이지, ko-KR store 문구 초안, release artifact 크기 및 Android/iOS privacy 회귀 게이트를 구현했다.
 - 글자 없는 문서·음성 파동 앱 아이콘을 단일 CoreGraphics 소스에서 생성하고 iOS 전체 catalog, Android legacy·round·adaptive·monochrome 자산, 1024px App Store master와 512px Google Play listing 자산에 적용했다.
+- 같은 생성기가 iOS launch image의 1x/2x/3x raster를 만들고 storyboard가 96-point MarkSpeak mark와 앱 배경색을 사용하도록 고정했다. Flutter release archive의 기본 launch placeholder 경고가 사라졌으며 자산 크기·alpha와 storyboard 연결을 CI 계약으로 검증한다.
 - Google Play 필수 1024×500 feature graphic도 글자 없는 결정적 CoreGraphics 자산으로 생성하고 opaque sRGB·중앙 safe-area 계약과 원본 해상도 육안 검토를 통과시켰다.
 - GitHub CLI 자격 증명에 `workflow` scope를 승인한 뒤 토큰을 명령 범위 `GH_TOKEN`으로만 전달해 누적 `work`를 push했다. 최초 원격 CI가 fresh checkout의 signing 검사 결함을 찾았고, Flutter 진입점 수정 뒤 세 job 전체 통과로 닫았다.
 - 동일 workflow code를 사용한 후속 원격 CI가 iOS Xcode build 완료 뒤 debug connection 무응답으로 30분을 소진하는 flake를 드러냈다. integration 명령을 별도 process group으로 실행하고 timeout일 때만 120초 전체 예산 안에서 ephemeral Simulator를 shutdown/erase/boot한 뒤 정확히 1회 재시도한다. 이 보강은 두 번째 app launch가 초기화 전후 다시 멈출 때 21분 41초 안에 `124`로 실패시켜 자원 상한과 원인을 명확히 했다.

@@ -139,6 +139,31 @@ private func renderIcon(size: Int, canvasStyle: IconCanvas) -> CGImage {
   return image
 }
 
+private func renderLaunchImage(size: Int) -> CGImage {
+  let context = makeContext(size: size, alpha: true)
+  let canvas = CGRect(x: 0, y: 0, width: size, height: size)
+  context.clear(canvas)
+  context.translateBy(x: 0, y: CGFloat(size))
+  context.scaleBy(x: 1, y: -1)
+  let cornerRadius = CGFloat(size) * 0.22
+  context.addPath(
+    CGPath(
+      roundedRect: canvas,
+      cornerWidth: cornerRadius,
+      cornerHeight: cornerRadius,
+      transform: nil
+    )
+  )
+  context.clip()
+  context.setFillColor(backgroundColor)
+  context.fill(canvas)
+  drawMark(in: context, size: size)
+  guard let image = context.makeImage() else {
+    fail("Could not render a \(size)x\(size) launch image.")
+  }
+  return image
+}
+
 private func writePNG(_ image: CGImage, to url: URL) {
   do {
     try FileManager.default.createDirectory(
@@ -220,6 +245,21 @@ for target in iosTargets {
   writePNG(
     renderIcon(size: target.size, canvasStyle: .opaqueSquare),
     to: iosDirectory.appendingPathComponent(target.path)
+  )
+}
+
+let launchImageDirectory = outputRoot.appendingPathComponent(
+  "app/ios/Runner/Assets.xcassets/LaunchImage.imageset",
+  isDirectory: true
+)
+for target in [
+  IconTarget(path: "LaunchImage.png", size: 96),
+  IconTarget(path: "LaunchImage@2x.png", size: 192),
+  IconTarget(path: "LaunchImage@3x.png", size: 288),
+] {
+  writePNG(
+    renderLaunchImage(size: target.size),
+    to: launchImageDirectory.appendingPathComponent(target.path)
   )
 }
 

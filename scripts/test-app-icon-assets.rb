@@ -6,6 +6,7 @@ require "zlib"
 
 ROOT = File.expand_path("..", __dir__)
 IOS_DIRECTORY = File.join(ROOT, "app", "ios", "Runner", "Assets.xcassets", "AppIcon.appiconset")
+IOS_LAUNCH_DIRECTORY = File.join(ROOT, "app", "ios", "Runner", "Assets.xcassets", "LaunchImage.imageset")
 ANDROID_DIRECTORY = File.join(ROOT, "app", "android", "app", "src", "main", "res")
 PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b
 
@@ -145,6 +146,28 @@ ios_sizes.each do |filename, size|
   validate_png!(File.join(IOS_DIRECTORY, filename), size: size, color_type: :rgb)
 end
 
+launch_sizes = {
+  "LaunchImage.png" => 96,
+  "LaunchImage@2x.png" => 192,
+  "LaunchImage@3x.png" => 288
+}
+launch_contents = JSON.parse(File.read(File.join(IOS_LAUNCH_DIRECTORY, "Contents.json")))
+launch_filenames = launch_contents.fetch("images").filter_map { |image| image["filename"] }.uniq.sort
+fail!("iOS launch image catalog and generated file set differ.") unless launch_filenames == launch_sizes.keys.sort
+launch_sizes.each do |filename, size|
+  path = File.join(IOS_LAUNCH_DIRECTORY, filename)
+  validate_png!(path, size: size, color_type: :rgba)
+  rows = rgba_rows(path, width: size, height: size)
+  corners = [rows.first[3], rows.first[-1], rows.last[3], rows.last[-1]]
+  fail!("iOS launch image corners must be transparent: #{path}") unless corners.all?(&:zero?)
+  center_alpha = rows[size / 2][((size / 2) * 4) + 3]
+  fail!("iOS launch image center must be opaque: #{path}") unless center_alpha == 0xFF
+end
+
+launch_storyboard = File.read(File.join(ROOT, "app", "ios", "Runner", "Base.lproj", "LaunchScreen.storyboard"))
+fail!("iOS launch storyboard must use the MarkSpeak launch image.") unless launch_storyboard.include?('image="LaunchImage"')
+fail!("iOS launch storyboard must declare the 96-point launch image.") unless launch_storyboard.include?('<image name="LaunchImage" width="96" height="96"/>')
+
 android_sizes = {
   "mdpi" => 48,
   "hdpi" => 72,
@@ -207,4 +230,4 @@ fail!("Android monochrome launcher layer must be an opaque white mask.") unless 
 end
 
 puts "App icon asset contracts passed."
-puts "Validated #{ios_sizes.length} iOS, #{android_sizes.length * 2} Android raster, Google Play listing, and adaptive icon resources."
+puts "Validated #{ios_sizes.length} iOS app icons, #{launch_sizes.length} iOS launch images, #{android_sizes.length * 2} Android raster, Google Play listing, and adaptive icon resources."
