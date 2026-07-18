@@ -12,13 +12,13 @@
 
 | 항목 | 현재 상태 |
 | --- | --- |
-| 최근 완료 구현 | `56b6b76`에서 microsecond clock을 사용하는 최초 import·중복 import·open 세 경로의 반환 document와 SQLite 재조회 timestamp가 모두 같은 UTC millisecond 값임을 집중 회귀 계약으로 병합했다. |
-| 자동 검증 기준선 | Dart 62개 파일 format 통과, `flutter analyze` 경고 없음, `flutter test` 160개 통과, Android debug AAB와 iOS Simulator debug 앱 빌드 통과다. |
-| 출시 상태 | MVP 기능과 로컬 자동 검증은 완료됐지만 원격 CI, 실제 Android/iOS 기기, 실제 서명·Internal/TestFlight 업로드는 아직 검증되지 않았다. |
-| 원격 차단 요인 | 2026-07-18 재확인한 GitHub CLI token scope는 `gist`, `read:org`, `repo`뿐이다. `.github/workflows/` push에 필요한 `workflow` scope가 없어 `origin/work`는 `373c367`에 머물러 있다. |
-| 다음 실행 작업 | 저장소에서 명시된 로컬 안정화 항목은 완료됐다. GitHub OAuth token에 최소 `workflow` scope를 승인한 뒤 누적 `work`를 비강제 push하고 원격 CI 세 job을 실행해야 한다. |
+| 최근 완료 구현 | `93adff2`에서 fresh checkout에 없는 ignored `app/android/gradlew`를 직접 호출하던 signing 검사를 Flutter release 진입점으로 바꾸고 예상한 서명 오류만 성공으로 인정하는 회귀 테스트를 추가했으며, `b7aac49`로 `work`에 병합했다. |
+| 자동 검증 기준선 | Dart 62개 파일 format 통과, `flutter analyze` 경고 없음, `flutter test` 160개 통과, Android debug AAB, fresh-checkout signing 검사와 [원격 CI 세 job](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859) 통과다. |
+| 출시 상태 | MVP 기능, 로컬 자동 검증과 GitHub-hosted CI는 완료됐다. 실제 Android/iOS 기기, 실제 서명·Internal/TestFlight 업로드는 아직 검증되지 않았다. |
+| 원격 CI 상태 | GitHub CLI 자격 증명에 `workflow` scope를 승인하고 누적 `work`를 push했다. 최초 실행 `29624557143`이 fresh-checkout signing 검사 결함을 검출했고, 수정 후 실행 `29624927859`의 release configuration·Android·iOS job이 모두 통과했다. |
+| 다음 실행 작업 | Store Console에서 listing 자산을 검토하고 실제 RC screenshot·실제 기기 TTS/cold-start/접근성 QA를 진행한다. 계정 준비가 끝나면 Pages와 Internal/TestFlight 업로드를 검증한다. |
 
-원격 CI, 실제 기기와 store 작업은 필요한 권한·장비 없이 로컬 완료로 간주하지 않는다.
+원격 CI, 실제 기기와 store 작업의 근거는 서로 대체하지 않는다.
 
 ### 누적 구현·검증 요약
 
@@ -67,7 +67,7 @@
 - 앱 안의 개인정보/지원 안내, 한국어·영어 정적 개인정보처리방침과 지원 페이지, ko-KR store 문구 초안, release artifact 크기 및 Android/iOS privacy 회귀 게이트를 구현했다.
 - 글자 없는 문서·음성 파동 앱 아이콘을 단일 CoreGraphics 소스에서 생성하고 iOS 전체 catalog, Android legacy·round·adaptive·monochrome 자산, 1024px App Store master와 512px Google Play listing 자산에 적용했다.
 - Google Play 필수 1024×500 feature graphic도 글자 없는 결정적 CoreGraphics 자산으로 생성하고 opaque sRGB·중앙 safe-area 계약과 원본 해상도 육안 검토를 통과시켰다.
-- workflow 파일을 push하려면 현재 GitHub OAuth 자격 증명에 `workflow` scope가 필요하다. scope가 없어 원격 push가 거부됐으므로 GitHub Actions 실행 성공은 아직 증명되지 않았다.
+- GitHub CLI 자격 증명에 `workflow` scope를 승인한 뒤 토큰을 명령 범위 `GH_TOKEN`으로만 전달해 누적 `work`를 push했다. 최초 원격 CI가 fresh checkout의 signing 검사 결함을 찾았고, Flutter 진입점 수정 뒤 세 job 전체 통과로 닫았다.
 - GitHub Pages는 아직 게시되지 않았고 `store/metadata.json`은 `ready_for_submission: false`다. GitHub의 `production` environment와 store credential도 아직 없으므로 모든 실제 제출·업로드는 의도대로 대기 상태다.
 - Android/iOS 실제 기기 콜드 스타트, TTS, TalkBack/VoiceOver, 30분 연속 재생, 실제 store key 서명과 beta 업로드는 남아 있다.
 
@@ -84,8 +84,9 @@
 | 공개 저장소 | [dldnfl1357/markspeak](https://github.com/dldnfl1357/markspeak) |
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
-| 원격 통합 브랜치 | `origin/work` — `373c367` reader UI까지 반영 |
-| 로컬 통합 브랜치 | `work` — `56b6b76` document timestamp precision contract merge 이후 최종 상태 문서 갱신 |
+| 원격 통합 브랜치 | `origin/work` — `b7aac49` CI signing 검사 수정 병합 |
+| 로컬 통합 브랜치 | `work` — `b7aac49`로 `origin/work`와 일치 |
+| CI signing 수정 커밋 | `93adff2` `fix(ci): use Flutter signing check entrypoint` |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
 | release 자동화 커밋 | `2dcbbf3` `ci(release): add guarded beta and production workflows` |
@@ -132,10 +133,9 @@
 | 중복 복사본 재개방 복원력 커밋 | `f8c9038` `fix(storage): stabilize duplicate retries across restart` |
 | document timestamp 정밀도 커밋 | `9864f04` `test(storage): lock document timestamp precision` |
 | 2026-07-18 진행 체크포인트 커밋 | `b3c7d27` `docs(status): add July 18 progress checkpoint` |
-| 현재 로컬 브랜치 | `work` |
-| 원격 Actions 실행 | 없음 |
+| 원격 Actions 실행 | [29624557143](https://github.com/dldnfl1357/markspeak/actions/runs/29624557143) 최초 결함 검출, [29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859) 세 job 통과 |
 
-`work`는 reader UI 커밋에서 만들고 원격에 처음 게시했다. release CI, 통합 테스트, store release 자동화, store readiness, production platform icon, store screenshot 자동화, Google Play listing icon·feature graphic, Android screenshot 후보, large-document compiler responsiveness, automated accessibility contracts, platform TTS validation, offline voice safeguards, TTS error normalization, P0 requirement traceability, documentation integrity contracts, relaunch persistence, reader settings relaunch integration, Android cold-start measurement contract, playback recovery safety, foreground lifecycle policy, reader settings disposal safety, document list async race safety, reader initialization disposal safety, corrupt playback progress recovery, single-write reader preferences, local storage symlink boundary, recoverable document delete cleanup, retryable storage close lifecycle, interrupted import recovery, corrupt document metadata guard, database write invariants, duplicate import copy recovery, repository initialization error safety, repository provider disposal safety, internal document copy integrity, internal copy size preflight, corrupt duplicate copy repair, bounded internal copy read, document open side-effect ordering, atomic cleanup failure preservation, atomic duplicate copy restore, duplicate repair retry contract, duplicate repair restart resilience와 document timestamp precision contract를 순서대로 로컬 `work`에 병합했지만 `.github/workflows/`를 포함한 후속 push가 OAuth scope 부족으로 거부됐다. 2026-07-18 재확인 결과 활성 token scope는 `gist`, `read:org`, `repo`뿐이다. `origin/work`는 계속 `373c367`이고 이 최종 상태 문서 커밋까지 포함한 로컬 `work`는 137개 커밋 앞선다. `main`에는 reader UI와 현재 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 이후 release 자동화, 통합 테스트, store 자산, 성능·접근성·TTS·저장소 안정화 계약을 마일스톤 단위로 병합했다. 2026-07-18 GitHub CLI 자격 증명에 `workflow` scope를 승인해 누적 변경을 처음 원격에 반영했고, 최초 CI가 ignored Gradle wrapper에 의존한 signing 검사 결함을 검출했다. `93adff2`에서 실제 Flutter release 진입점과 독립 회귀 테스트로 수정한 뒤 `b7aac49`를 원격 `work`에 반영했으며 CI 세 job이 모두 통과했다. `main`에는 reader UI 이후의 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -146,7 +146,7 @@
 - `scripts/release-contract.sh`, `scripts/test-release-contract.sh`, `scripts/test-fastlane-contract.sh`: tag/build/rollout 입력과 lane 사전조건 계약
 - `app/android/app/build.gradle.kts`: Android upload signing과 누락 차단
 - `app/android/key.properties.example`: 로컬 서명 설정 예시
-- `scripts/check-android-release-signing.sh`: 서명 재료 누락 시 release 차단 검증
+- `scripts/check-android-release-signing.sh`, `scripts/test-android-release-signing-check.sh`: fresh checkout의 Flutter release 진입점에서 서명 재료 누락을 차단하고 예상 오류·무관 오류·거짓 성공을 구분하는 계약
 - `scripts/check-android-artifact-size.sh`, `scripts/check-android-release-privacy.sh`: AAB 크기 예산과 merged manifest 권한/network 회귀 차단
 - `scripts/measure-android-cold-start.sh`, `scripts/test-android-cold-start.rb`: release candidate process-cold Activity 표시 5회 측정과 debug·기기·activity·timing fail-closed 계약
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 회귀 차단
@@ -187,7 +187,7 @@
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장, 설정·정지 실패 뒤 unsafe recovery 차단과 재준비, foreground 이탈 pause/no-auto-resume | 실제 OS callback 지연과 lifecycle/interruption 검증 |
 | 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 및 유실·손상 내부 복사본의 단일 atomic restore 재입력 복구 정책, 열기 시 byte read 전 크기 상한/metadata 사전 검사와 stat/read 경합을 막는 bounded read 및 hash/content 무결성 검사, 본문·progress read 성공 뒤 recency write 순서, symbolic link 경로 이탈을 거부하는 atomic create/restore와 이중 실패 원인 보존·startup `.part` 정리, SQLite read/write invariant와 authoritative document 검증, startup recovery 선완료·원인 오류 보존, provider 생성·dispose 경합 정리, 중단 import artifact·손상 progress 격리와 self-heal, metadata commit 기준의 삭제 rollback·지연 정리 복구, 실패 후 재시도 가능한 repository/database close, Android/iOS의 앱 트리 폐기·DB 재개방 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, 동시 import 병합·최신 load·dispose 경합 안전성, Markdown reader, player bar, versioned 단일 payload 음성·속도·음높이·코드 설정, reader 초기화와 설정 적용 중 dispose 취소 안전성, 다크 모드, 앱 내 개인정보/지원 고지, production preferences로 설정·진행을 복원하는 import-to-relaunch-to-completion 통합 테스트, 자동 label/tap target/contrast와 200% 글자 계약 | 실제 TalkBack/VoiceOver focus·발음·rotor와 앱 TTS 충돌 검증 |
-| 5. 출시 안정화 | 진행 | 로컬 CI 3개 job, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, Android cold-start 측정 도구, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | OAuth scope 갱신 후 원격 CI, 실제 기기 cold-start, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
+| 5. 출시 안정화 | 진행 | GitHub-hosted CI 3개 job, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, Android cold-start 측정 도구, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | 실제 기기 cold-start, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
 
 ## 4. 구현된 사용자 흐름
 
@@ -264,10 +264,10 @@
 | 내부 복사본 bounded read 계약 | file adapter가 요청 limit을 넘는 파일을 초과 감지용 1 byte에서 `file_read_limit_exceeded`로 중단하는 unit 1개, 길이 조회 직후 파일을 1 byte 늘리는 경합에서도 repository가 `corrupt_document_copy`로 정규화하고 metadata·progress·최근 열람 시각을 보존하는 unit 1개 통과. 수정 전 stat 뒤 커진 전체 파일이 unbounded `readAsBytes`에 도달하던 경로 확인 |
 | 문서 열기 side-effect ordering 계약 | 실제 SQLite delegate의 progress read 실패를 주입해 `updateLastOpenedAt` 0회, 내부 파일·metadata·progress·최근 열람 시각 보존을 repository unit 1개로 검증. 수정 전 실패한 open이 recency를 먼저 갱신하던 경로 확인 |
 | atomic 임시 파일 이중 실패 계약 | write/restore move 실패와 temporary cleanup 실패를 함께 주입해 최초 app-owned/fallback 오류와 기존 destination 보존, 완전한 `.part` 잔류를 file adapter unit 2개로 검증했다. 실제 SQLite를 닫고 재개방한 production startup recovery가 metadata 없는 safe-ID `.part`를 정리하는 repository unit 1개 통과. 수정 전 cleanup `FileSystemException`이 원인 오류를 가리던 경로 확인 |
-| 2026-07-18 진행 문서 계약 | document timestamp precision contract 최종본에서 Markdown 18개 링크·code fence·heading anchor, P0 요구사항 20개 추적성, Git 추적 경로 225개 중 text 184개의 민감정보·production logging 검사를 재실행해 통과 |
+| 2026-07-18 진행 문서 계약 | CI signing 수정 최종본에서 Markdown 18개 링크·code fence·heading anchor, P0 요구사항 20개 추적성, Git 추적 경로 226개 중 text 185개의 민감정보·production logging 검사를 재실행해 통과 |
 | P0 요구사항 추적성 계약 | FR 12개·NFR 8개의 digest, ID 누락·중복·순서, 자동/수동 근거와 repository-local 경로 검사 통과 |
 | Markdown 문서 무결성 계약 | fixture를 제외한 Git Markdown 18개의 code fence·local link·heading anchor 통과. 임시 probe의 unclosed fence, missing file, missing anchor를 각각 의도대로 거부한 뒤 probe 제거 |
-| 민감정보·logging 계약 | 225개 Git 추적 경로 중 184개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
+| 민감정보·logging 계약 | 226개 Git 추적 경로 중 185개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
 | 오프라인 저장 voice 계약 | network-required와 locale 불일치 저장 voice의 session 폴백, preference 1회 삭제와 안내, 설정 UI의 online voice 비활성화 통과 |
 | Flutter 접근성 계약 | 빈/채워진 목록, reader light/dark, 설정, 개인정보 화면의 label·48dp Android/44pt iOS tap target·text contrast와 200% 글자 전체 흐름 7개 통과 |
 | large-document compiler 기준값 | Dart 3.12.2에서 1 MiB 10,697 segments/584ms/최대 event-loop 지연 4.5ms, 5 MiB 53,497 segments/2.62s/10.6ms; 5초/250ms 예산 통과 |
@@ -279,10 +279,11 @@
 | opt-in platform TTS smoke — Android | Android 15/API 35 Google APIs arm64 AVD에서 비네트워크 영어 stop 1개 통과, 영어 완료 뒤 한국어는 1회 재시도까지 `speech_service_unavailable`로 실패. Google TTS logcat의 두 `ERROR_SERVICE(-4)`가 app-owned code로 정규화됨을 확인하고 실제 Android 기기 검증으로 이관 |
 | `flutter build appbundle --debug` | `app-debug.aab` 생성 성공 |
 | `flutter build ios --simulator --debug` | Android 빌드 종료 뒤 단독 실행해 `Runner.app` 생성 성공. 두 Flutter build 동시 실행은 shared ephemeral package 정리 경합을 일으켜 최종 검증에서는 직렬화 |
-| GitHub Actions workflow 구문 | Ruby YAML parser로 workflow 3개·job 9개 parse 통과. 현재 shell에는 `actionlint`가 없어 이번 diff의 actionlint 재실행은 못했으며, 이전 1.7.12 통과는 변경 전 기준선이고 원격 CI는 대기 상태 |
+| GitHub Actions workflow 구문 | Ruby YAML parser로 workflow 3개·job 9개 parse 통과. 현재 shell에는 `actionlint`가 없어 이번 diff의 actionlint 재실행은 못했지만 GitHub가 workflow를 수락하고 세 job을 실행했다. |
+| GitHub-hosted CI | `work@b7aac49`의 [실행 29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859)에서 Release configuration 32초, Quality and Android builds 9분 58초, iOS Simulator build 14분 25초로 모두 통과 |
 | release 입력 계약 | stable SemVer, build 번호, rollout, 명시 확인 성공/실패 경우 통과 |
 | Fastlane 설정 | Fastlane 2.237.0 lane parse와 credential/artifact fail-closed 테스트 통과 |
-| release signing 누락 경로 | `check-android-release-signing.sh`가 release 빌드를 의도대로 거부 |
+| release signing 누락 경로 | wrapper가 없는 detached worktree와 GitHub fresh checkout에서 Flutter release 진입점이 의도한 signing 오류로 차단됨을 확인했다. fake 계약은 예상 오류만 성공으로 인정하고 무관 오류와 서명 없는 거짓 성공을 실패시킨다. |
 | release signing 정상 경로 | 일회용 JKS로 52,182,168-byte release AAB 생성 및 `jarsigner` 무결성 검증 성공 |
 | release artifact 크기 | 52,133,909-byte 비교 기준선 대비 +48,259 bytes, 5 MiB 증가 예산 통과 |
 | Android release privacy | merged manifest의 고정 package, 앱 전용 signature permission 1개, network security config/cleartext 없음 확인 |
@@ -325,7 +326,7 @@
    - CoreGraphics app icon/feature graphic 생성기와 screenshot 정규화기 type-check·재생성, platform/store asset과 screenshot 계약 검사
    - Debug 도구의 정확한 local-network 문구만 허용하고 embedded privacy manifest 검사
 
-CI workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. 다만 workflow를 쓰는 GitHub OAuth scope가 현재 로컬 자격 증명에 없어 push가 거부됐으므로 GitHub-hosted runner 결과는 대기 상태다. 이는 workflow 실행 권한 설정과 별개인 Git push 자격 증명 문제다.
+CI workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. Git push 자격 증명에는 `workflow` scope를 별도로 승인했고, 토큰 문자열을 파일이나 로그에 기록하지 않은 채 명령 범위 `GH_TOKEN`으로 push했다. 최초 [실행 29624557143](https://github.com/dldnfl1357/markspeak/actions/runs/29624557143)은 release configuration과 iOS를 통과하고 Android signing 검사에서 fresh checkout에 없는 `app/android/gradlew` 직접 호출을 검출했다. 검사 진입점을 `flutter build appbundle --release --no-pub`로 바꾸고 독립 회귀 테스트를 추가한 `b7aac49`의 [실행 29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859)은 세 job을 모두 통과했다.
 
 `release-beta.yml`은 넓은 tag glob을 trigger로 사용하되 script에서 stable SemVer를 엄격히 재검증하고 tag commit이 `main`에 포함됐을 때만 진행한다. 모든 품질 게이트 뒤에 동일한 build 번호로 signed AAB/IPA를 만들고 Play Internal과 TestFlight까지만 업로드한다. Android upload keystore는 build step 종료 시 제거하고 Play service account JSON은 artifact 검증이 끝난 upload step에만 노출한다. signed AAB와 archived iOS app도 upload 전에 privacy 계약을 다시 검사한다.
 
@@ -351,8 +352,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 | interruption 미검증 | 전화, 알람, Bluetooth, 다른 오디오에서 상태가 어긋날 수 있음 | 릴리스 후보 실제 기기 QA 수행 |
 | 큰 문서 실제 기기 memory 미측정 | isolate가 UI 정지는 완화하지만 최대 5 MiB 원문과 53,000여 segment 복사로 저사양 기기 peak memory가 커질 수 있음 | Android/iOS 실제 기기에서 5 MiB import-to-first-speech, peak memory와 종료 여부 기록 |
 | 실제 기기 cold-start 미측정 | Android 도구의 `TotalTime`은 Activity 표시까지만 측정하고 문서 목록 준비 완료를 증명하지 않으며 iOS 자동 측정도 없음 | non-debuggable RC를 중급 Android/iOS 실제 기기에 설치해 아이콘부터 문서 목록 준비까지 각각 5회 median·최악값 기록 |
-| 원격 CI 미실행 | 로컬 성공이 GitHub runner 성공을 보장하지 않음 | GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 로컬 `work`를 비강제 push한 뒤 세 job 확인 |
-| `production` environment 없음 | required reviewer gate가 없어 production workflow가 의도적으로 실패함 | 원격 CI 확인 후 environment와 reviewer를 계정 소유자가 설정 |
+| `production` environment 없음 | required reviewer gate가 없어 production workflow가 의도적으로 실패함 | environment와 reviewer를 계정 소유자가 설정 |
 | store signing 미구성 | Internal/TestFlight 설치본을 만들 수 없음 | 계정 소유자가 키, 인증서, profile, API 자격 증명 준비 |
 | 공개 정책 URL 미게시 | 예정 URL이 외부에서 200인지 확인할 수 없고 store 제출 불가 | 변경을 `main`에 반영한 뒤 GitHub Pages를 `/docs`로 게시하고 비로그인/모바일 네트워크 확인 |
 | Android launcher runtime preview 미검증 | resource compiler와 AAB는 통과했지만 제조사별 mask/themed icon 표시를 보장하지 못함 | Android 실제 기기에서 circle/squircle/themed icon과 소형 가독성 확인 |
@@ -366,15 +366,13 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 
 ### 저장소에서 이어서 개발할 작업
 
-1. GitHub CLI 자격 증명에 최소 `workflow` scope를 승인하고 누적 로컬 커밋을 `work`에 비강제 push한다.
-2. GitHub Actions의 release configuration, app quality, iOS Simulator job을 실제 원격 runner에서 통과시킨다.
-3. Google Play Console에서 feature graphic의 실제 crop과 listing icon 병치를 검토하고 승인한다.
-4. 두 플랫폼 screenshot 후보를 실제 RC로 재캡처해 store preview 검토 후 승인한다.
-5. `main` 반영 뒤 GitHub Pages를 게시하고 개인정보처리방침/지원 URL의 외부 HTTP 200을 확인한다.
-6. 계정 설정 후 Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
-7. 실제 store artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
-8. Android/iOS 저사양 실제 기기에서 5 MiB 문서 import-to-first-speech와 peak memory를 기록한다.
-9. 중급 Android/iOS 실제 기기에서 cold-start 5회의 문서 목록 준비 median·최악값을 기록한다.
+1. Google Play Console에서 feature graphic의 실제 crop과 listing icon 병치를 검토하고 승인한다.
+2. 두 플랫폼 screenshot 후보를 실제 RC로 재캡처해 store preview 검토 후 승인한다.
+3. `main` 반영 뒤 GitHub Pages를 게시하고 개인정보처리방침/지원 URL의 외부 HTTP 200을 확인한다.
+4. 계정 설정 후 Android Internal과 iOS TestFlight 업로드를 각각 한 번 성공시킨다.
+5. 실제 store artifact 크기와 30분 연속 재생 결과를 릴리스 기록에 남긴다.
+6. Android/iOS 저사양 실제 기기에서 5 MiB 문서 import-to-first-speech와 peak memory를 기록한다.
+7. 중급 Android/iOS 실제 기기에서 cold-start 5회의 문서 목록 준비 median·최악값을 기록한다.
 
 ### 계정 소유자가 준비할 작업
 
@@ -389,14 +387,13 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 
 ## 9. 다음 실행 순서
 
-1. GitHub OAuth `workflow` scope를 승인하고 로컬 `work`의 누적 merge를 원격에 반영해 CI 결과를 확인한다.
-2. Google Play feature graphic과 Android/iOS screenshot 후보를 각 store preview에서 확인한다.
-3. iOS/Android screenshot 후보를 실제 RC로 재캡처해 승인한다.
-4. CI 문제를 모두 닫은 뒤 Android/iOS 실제 기기 cold-start와 TTS 스모크 테스트를 수행한다.
-5. 계정 소유자가 GitHub Pages, store credential과 required reviewer가 있는 `production` environment를 설정한다.
-6. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
-7. signing 준비가 끝나면 stable tag로 첫 Internal/TestFlight beta를 만든다.
-8. 설치본으로 30분 재생, 오프라인, 큰 글자, 화면 리더 QA를 수행한 뒤에만 production 승격을 요청한다.
+1. Google Play feature graphic과 Android/iOS screenshot 후보를 각 store preview에서 확인한다.
+2. iOS/Android screenshot 후보를 실제 RC로 재캡처해 승인한다.
+3. Android/iOS 실제 기기 cold-start와 TTS 스모크 테스트를 수행한다.
+4. 계정 소유자가 GitHub Pages, store credential과 required reviewer가 있는 `production` environment를 설정한다.
+5. 실제 기기에서 확인된 TTS callback 차이를 adapter와 테스트에 반영한다.
+6. signing 준비가 끝나면 stable tag로 첫 Internal/TestFlight beta를 만든다.
+7. 설치본으로 30분 재생, 오프라인, 큰 글자, 화면 리더 QA를 수행한 뒤에만 production 승격을 요청한다.
 
 ## 10. 작업 재개 명령
 
@@ -437,6 +434,7 @@ flutter test \
 ```bash
 cd ..
 bash scripts/check-android-release-signing.sh
+bash scripts/test-android-release-signing-check.sh
 bash scripts/test-release-contract.sh
 bash scripts/test-artifact-size.sh
 bash scripts/test-android-release-privacy.sh
@@ -495,7 +493,7 @@ FLUTTER_BIN=/absolute/path/to/flutter scripts/capture-android-store-screenshots.
 - [x] 1 MiB 이상 Markdown isolate 분리, 동일 결과 테스트와 1/5 MiB 성능 회귀 게이트
 - [x] Android release candidate process-cold Activity 표시 측정과 fail-closed 계약
 - [x] Markdown 문서 무결성, P0 FR 12개·NFR 8개 자동/수동 근거 연결과 민감 파일·production log CI 계약
-- [ ] 원격 PR CI 통과
+- [x] `work` push의 원격 CI 세 job 통과
 - [ ] Android/iOS 실제 기기 TTS 통과
 - [ ] Android/iOS 실제 기기 cold-start 5회 문서 목록 준비 시간 기록
 - [ ] TalkBack/VoiceOver 핵심 흐름 통과
