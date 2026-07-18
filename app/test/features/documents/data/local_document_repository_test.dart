@@ -243,6 +243,80 @@ void main() {
   });
 
   test(
+    'a recency write failure keeps a repaired copy and retries idempotently',
+    () async {
+      final first = await repository.importSource(
+        _MemoryDocumentSource.text('first.md', '재시도 원래 내용'),
+      );
+      final progress = PlaybackProgress(
+        documentId: first.document.id,
+        segmentIndex: 2,
+        segmentOffset: 5,
+        completed: false,
+        updatedAt: now,
+      );
+      await repository.save(progress);
+      final internalCopy = File(
+        p.joinAll([root.path, ...p.posix.split(first.document.localPath)]),
+      );
+      const corruptContent = '재시도 손상 내용';
+      expect(utf8.encode(corruptContent), hasLength(first.document.sizeBytes));
+      await internalCopy.writeAsString(corruptContent, flush: true);
+      metadataStore.failUpdateLastOpenedAt = true;
+      now = DateTime.utc(2026, 7, 16, 11);
+
+      await expectLater(
+        repository.importSource(
+          _MemoryDocumentSource.text('retry.md', '재시도 원래 내용'),
+        ),
+        throwsA(
+          isA<DocumentStorageFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'database_write_failed',
+          ),
+        ),
+      );
+
+      expect(await internalCopy.readAsString(), '재시도 원래 내용');
+      expect(fileStore.restoreAtomicallyCalls, 1);
+      expect(metadataStore.updateLastOpenedAtCalls, 1);
+      final afterFailure = (await repository.listDocuments()).single;
+      expect(afterFailure.lastOpenedAt, first.document.lastOpenedAt);
+      final progressAfterFailure = await repository.loadProgress(
+        first.document.id,
+      );
+      expect(progressAfterFailure?.segmentIndex, progress.segmentIndex);
+      expect(progressAfterFailure?.segmentOffset, progress.segmentOffset);
+      expect(progressAfterFailure?.completed, progress.completed);
+      expect(progressAfterFailure?.updatedAt, progress.updatedAt);
+
+      metadataStore.failUpdateLastOpenedAt = false;
+      now = DateTime.utc(2026, 7, 16, 12);
+      final retried = await repository.importSource(
+        _MemoryDocumentSource.text('retry-again.md', '재시도 원래 내용'),
+      );
+
+      expect(retried.alreadyImported, isTrue);
+      expect(retried.document.id, first.document.id);
+      expect(retried.document.lastOpenedAt, now);
+      expect(await internalCopy.readAsString(), '재시도 원래 내용');
+      expect(fileStore.restoreAtomicallyCalls, 1);
+      expect(metadataStore.updateLastOpenedAtCalls, 2);
+      final afterRetry = (await repository.listDocuments()).single;
+      expect(afterRetry.id, first.document.id);
+      expect(afterRetry.lastOpenedAt, now);
+      final progressAfterRetry = await repository.loadProgress(
+        first.document.id,
+      );
+      expect(progressAfterRetry?.segmentIndex, progress.segmentIndex);
+      expect(progressAfterRetry?.segmentOffset, progress.segmentOffset);
+      expect(progressAfterRetry?.completed, progress.completed);
+      expect(progressAfterRetry?.updatedAt, progress.updatedAt);
+    },
+  );
+
+  test(
     'same name with different content creates separate internal files',
     () async {
       final first = await repository.importSource(
@@ -1038,6 +1112,7 @@ final class _ControllableDocumentMetadataStore
 
   final DocumentMetadataStore _delegate;
   bool failLoadProgress = false;
+  bool failUpdateLastOpenedAt = false;
   int updateLastOpenedAtCalls = 0;
 
   @override
@@ -1082,6 +1157,9 @@ final class _ControllableDocumentMetadataStore
   @override
   Future<void> updateLastOpenedAt(String documentId, DateTime value) {
     updateLastOpenedAtCalls++;
+    if (failUpdateLastOpenedAt) {
+      throw const DocumentStorageFailure('database_write_failed');
+    }
     return _delegate.updateLastOpenedAt(documentId, value);
   }
 }
@@ -1094,6 +1172,7 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
   bool failRestoreAtomically = false;
   bool failWriteAtomically = false;
   int readCalls = 0;
+  int restoreAtomicallyCalls = 0;
   Future<void> Function(String relativePath)? afterLengthCheck;
 
   @override
@@ -1136,6 +1215,7 @@ final class _ControllableDocumentFileStore implements DocumentFileStore {
 
   @override
   Future<void> restoreAtomically(String relativePath, List<int> bytes) {
+    restoreAtomicallyCalls++;
     if (failRestoreAtomically) {
       throw const DocumentStorageFailure('file_restore_failed');
     }

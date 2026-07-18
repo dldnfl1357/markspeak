@@ -74,6 +74,7 @@
 - document/progress write model도 같은 storage layout 계약을 SQLite mutation 전에 검증한다.
 - 앱 지원 디렉터리 아래의 읽기·쓰기·삭제·복구 경로에서 symbolic link 구성요소를 거부한다.
 - 같은 hash 문서를 다시 가져올 때 내부 복사본을 열기와 같은 무결성 규칙으로 검증한다. 유실 또는 손상됐으면 destination 존재 여부를 선조회하지 않는 한 atomic restore 연산으로 검증된 새 입력을 복원한 뒤에만 중복 성공과 최근 열람 갱신을 완료한다. 같은 디렉터리의 완전한 임시 파일을 rename해 누락 시 생성하고 기존 파일이면 교체하므로 검사 뒤 파일 상태가 바뀌어도 분기하지 않는다. 복원 실패 시 기존 destination 상태와 metadata·progress·최근 열람 시각을 보존한다.
+- 복원 성공 뒤 최근 열람 metadata 쓰기만 실패하면 repaired file은 rollback하지 않는다. 기존 metadata·progress·최근 열람 시각과 storage failure를 보존하고, 후속 재시도가 정상 복사본 검증 뒤 restore를 반복하지 않은 채 최근 열람 쓰기를 완료하도록 한다.
 - atomic 생성/복원 실패 뒤 임시 파일 정리는 best-effort로 제한한다. 정리 실패는 최초 app-owned 오류와 기존 destination을 보존하고, 남은 관리 대상 `.part`는 startup recovery가 정리한다.
 - production repository는 중단 삭제/import 복구 완료 뒤에만 반환하고, startup recovery와 close가 함께 실패하면 close를 한 번 재시도하되 최초 recovery 오류를 보존한다.
 - repository provider는 factory 대기 전에 dispose를 관찰하고, 생성과 폐기가 교차하면 하나의 cleanup future로 늦게 생성된 instance를 닫으며 close 실패를 한 번 재시도한다.
@@ -95,6 +96,7 @@
 - 가져오기 뒤 앱 내부 파일이 유실·손상돼도 다른 본문을 정상 문서로 표시하거나 TTS로 읽고 metadata를 정상 접근처럼 갱신하지 않게 한다.
 - 비정상적으로 커진 앱 내부 복사본을 무조건 `readAsBytes`로 할당해 5 MiB import 상한을 우회하거나 메모리 압박을 일으키지 않게 한다.
 - 길이 조회 뒤 파일이 바뀌는 경합에서도 unbounded allocation이 다시 열리지 않게 한다.
+- 복구된 정상 파일을 다시 손상 상태로 rollback하지 않으면서 recency metadata 오류를 숨기지 않고 안전한 재시도로 수렴하게 한다.
 - progress backend read가 실패한 요청이 문서 목록의 최근 순서를 바꾸는 부분 성공을 막는다.
 - metadata가 이미 사라진 삭제를 오류로 보고해 화면에 유령 문서를 남기지 않으면서, crash와 정리 실패를 같은 durable staging 복구 경로로 처리한다.
 

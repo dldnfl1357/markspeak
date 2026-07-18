@@ -237,7 +237,7 @@ sequenceDiagram
 
 DB 저장이 실패하면 새로 만든 앱 내부 파일을 정리한다. 반대로 파일 복사가 끝나기 전에 DB row를 만들지 않는다.
 
-같은 SHA-256 metadata가 이미 있으면 기존 문서를 재사용하되, 성공을 반환하기 전에 기록된 앱 내부 복사본을 문서 열기와 같은 크기·NUL·SHA-256·UTF-8 규칙으로 검증한다. 내부 복사본이 유실됐거나 손상됐으면 이번에 선택하고 크기·확장자·UTF-8 검증을 마친 입력 bytes를 기존 `localPath`에 복원한다. 복원은 destination `exists`를 선조회하지 않고 같은 디렉터리의 flush 완료 임시 파일을 atomic rename하는 한 연산이다. rename 시점에 destination이 없으면 생성하고 있으면 교체하므로 검증과 mutation 사이 파일 상태가 바뀌어도 같은 멱등 경로를 사용한다. 복원을 마친 뒤에만 최근 열람 시각을 갱신한다. 복원 실패 시 기존 destination 상태와 metadata·progress·최근 열람 시각을 유지하고 storage failure를 반환하며, 외부 원본은 수정하지 않는다.
+같은 SHA-256 metadata가 이미 있으면 기존 문서를 재사용하되, 성공을 반환하기 전에 기록된 앱 내부 복사본을 문서 열기와 같은 크기·NUL·SHA-256·UTF-8 규칙으로 검증한다. 내부 복사본이 유실됐거나 손상됐으면 이번에 선택하고 크기·확장자·UTF-8 검증을 마친 입력 bytes를 기존 `localPath`에 복원한다. 복원은 destination `exists`를 선조회하지 않고 같은 디렉터리의 flush 완료 임시 파일을 atomic rename하는 한 연산이다. rename 시점에 destination이 없으면 생성하고 있으면 교체하므로 검증과 mutation 사이 파일 상태가 바뀌어도 같은 멱등 경로를 사용한다. 복원을 마친 뒤에만 최근 열람 시각을 갱신한다. 복원 실패 시 기존 destination 상태와 metadata·progress·최근 열람 시각을 유지하고 storage failure를 반환한다. 복원 성공 뒤 최근 열람 시각 저장만 실패하면 복구된 파일은 durable하게 유지하고 기존 metadata·progress·최근 열람 시각을 보존한 채 오류를 반환한다. 후속 재시도는 복구된 파일을 다시 검증하고 restore를 반복하지 않은 채 최근 열람 갱신만 완료한다. 어느 경우에도 외부 원본은 수정하지 않는다.
 
 프로세스가 atomic rename 전 종료되거나 rename 실패 뒤 임시 파일 정리까지 실패하면 `documents/<id>.md.part`, rename 뒤 metadata insert 전 종료되면 metadata 없는 `documents/<id>.md`가 남을 수 있다. atomic 생성/복원의 임시 파일 정리는 best-effort이며, 정리 오류가 최초 app-owned 생성/복원 오류를 가리거나 기존 destination을 변경하면 안 된다. repository 시작 시 앱이 생성할 수 있는 safe ID 패턴의 일반 파일만 열거하고 metadata `localPath` snapshot과 대조한다. metadata가 있는 완성본은 유지하고 임시 파일과 metadata 없는 완성본은 staging 삭제한다. 예상 밖 파일·디렉터리·symbolic link는 이 복구가 수정하지 않으며, 정리 중 다시 중단되면 기존 `.trash` 삭제 복구가 다음 시작에 이어서 처리한다.
 
