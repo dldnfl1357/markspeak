@@ -160,7 +160,7 @@ keyAlias=replace-with-upload-key-alias
 keyPassword=replace-with-key-password
 ```
 
-`key.properties`와 환경변수는 필드별로 환경변수를 우선한다. 값이 비어 있거나 `storeFile`이 실제 파일이 아니면 release task를 즉시 실패시킨다. Debug build는 서명 재료 없이 계속 빌드할 수 있지만 release build는 절대 debug key로 폴백하지 않는다. 이 계약은 `scripts/check-android-release-signing.sh`가 검증한다.
+`key.properties`와 환경변수는 필드별로 환경변수를 우선한다. 값이 비어 있거나 `storeFile`이 실제 파일이 아니면 release task를 즉시 실패시킨다. Debug build는 서명 재료 없이 계속 빌드할 수 있지만 release build는 절대 debug key로 폴백하지 않는다. 이 계약은 `scripts/check-android-release-signing.sh`가 fresh checkout에도 존재하는 Flutter release 진입점으로 검증하며, `scripts/test-android-release-signing-check.sh`가 예상한 서명 오류만 성공으로 인정하는지 확인한다.
 
 Play에는 upload key만 CI에 제공한다. Play App Signing의 app signing key를 CI로 내보내지 않는다.
 
