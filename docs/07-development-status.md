@@ -12,10 +12,10 @@
 
 | 항목 | 현재 상태 |
 | --- | --- |
-| 최근 완료 구현 | `fdbc0c3`에서 iOS Simulator integration 명령을 process-group 단위로 시간 제한하고, timeout일 때만 Simulator를 초기화해 1회 재시도하는 fail-closed runner와 계약 테스트를 추가했다. |
-| 자동 검증 기준선 | Dart 62개 파일 format 통과, `flutter analyze` 경고 없음, `flutter test` 160개 통과, Android debug AAB, release·문서·민감정보 계약, iOS runner 모의 계약과 실제 Simulator timeout→초기화→재시도 통과다. 마지막 전체 원격 기준선은 [세 job 성공 실행 29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859)이며 새 runner의 원격 확인은 이번 병합 push에서 수행한다. |
-| 출시 상태 | MVP 기능과 로컬 자동 검증은 완료됐고, 마지막 전체 원격 기준선은 통과했다. 새 iOS timeout runner의 원격 확인과 실제 Android/iOS 기기, 실제 서명·Internal/TestFlight 업로드는 아직 검증되지 않았다. |
-| 원격 CI 상태 | 최초 실행 `29624557143`이 fresh-checkout signing 검사 결함을 검출했고 수정 후 `29624927859`는 세 job 모두 통과했다. 후속 [실행 29625507392](https://github.com/dldnfl1357/markspeak/actions/runs/29625507392)는 두 attempt 모두 iOS Xcode build 완료 뒤 debug connection에서 무응답이 되어 30분 job timeout으로 취소됐고, release configuration과 Android는 계속 통과했다. |
+| 최근 완료 구현 | `fdbc0c3`에서 iOS integration 명령의 bounded timeout·timeout-only 초기화·1회 재시도를 추가했고, `934d33c`에서 두 번째 app launch만 반복 실패한 원격 증거에 따라 import와 screenshot 계약을 `ios_ci_suite_test.dart` 한 app launch로 결합했다. |
+| 자동 검증 기준선 | Dart 63개 파일 format 통과, `flutter analyze` 경고 없음, `flutter test` 160개 통과, Android debug AAB, release·문서·민감정보 계약, runner 모의 계약, 실제 iPhone 17 Pro Simulator의 단일-launch suite 2개 테스트 통과다. 마지막 전체 원격 기준선은 [실행 29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859)이며 결합 suite의 원격 확인은 다음 병합 push에서 수행한다. |
+| 출시 상태 | MVP 기능과 로컬 자동 검증은 완료됐고 마지막 전체 원격 기준선은 통과했다. 결합 iOS suite의 원격 확인과 실제 Android/iOS 기기, 실제 서명·Internal/TestFlight 업로드는 아직 검증되지 않았다. |
+| 원격 CI 상태 | `29624557143`이 signing 결함을 검출했고 `29624927859`는 세 job 모두 통과했다. [실행 29625507392](https://github.com/dldnfl1357/markspeak/actions/runs/29625507392)는 iOS 첫 integration launch가 두 번 멈췄다. bounded runner를 반영한 [실행 29627545886](https://github.com/dldnfl1357/markspeak/actions/runs/29627545886)은 release configuration 39초·Android 4분 40초·첫 iOS integration을 통과했지만, 두 번째 screenshot app launch가 초기화 전후 각각 360초에 멈춰 21분 41초에 명시적 `124`로 실패했다. |
 | 다음 실행 작업 | Store Console에서 listing 자산을 검토하고 실제 RC screenshot·실제 기기 TTS/cold-start/접근성 QA를 진행한다. 계정 준비가 끝나면 Pages와 Internal/TestFlight 업로드를 검증한다. |
 
 원격 CI, 실제 기기와 store 작업의 근거는 서로 대체하지 않는다.
@@ -68,7 +68,8 @@
 - 글자 없는 문서·음성 파동 앱 아이콘을 단일 CoreGraphics 소스에서 생성하고 iOS 전체 catalog, Android legacy·round·adaptive·monochrome 자산, 1024px App Store master와 512px Google Play listing 자산에 적용했다.
 - Google Play 필수 1024×500 feature graphic도 글자 없는 결정적 CoreGraphics 자산으로 생성하고 opaque sRGB·중앙 safe-area 계약과 원본 해상도 육안 검토를 통과시켰다.
 - GitHub CLI 자격 증명에 `workflow` scope를 승인한 뒤 토큰을 명령 범위 `GH_TOKEN`으로만 전달해 누적 `work`를 push했다. 최초 원격 CI가 fresh checkout의 signing 검사 결함을 찾았고, Flutter 진입점 수정 뒤 세 job 전체 통과로 닫았다.
-- 동일 workflow code를 사용한 후속 원격 CI가 두 번 연속 iOS Xcode build 완료 뒤 debug connection 무응답으로 30분을 소진하는 flake를 드러냈다. integration 명령을 별도 process group으로 실행해 import 480초·screenshot 360초로 제한하고, timeout일 때만 120초 전체 예산 안에서 ephemeral Simulator를 shutdown/erase/boot한 뒤 정확히 1회 재시도한다. 일반 실패·자식의 자체 `124`·복구 실패·두 번째 timeout·CI 취소 신호는 재시도하지 않고 그대로 실패한다.
+- 동일 workflow code를 사용한 후속 원격 CI가 iOS Xcode build 완료 뒤 debug connection 무응답으로 30분을 소진하는 flake를 드러냈다. integration 명령을 별도 process group으로 실행하고 timeout일 때만 120초 전체 예산 안에서 ephemeral Simulator를 shutdown/erase/boot한 뒤 정확히 1회 재시도한다. 이 보강은 두 번째 app launch가 초기화 전후 다시 멈출 때 21분 41초 안에 `124`로 실패시켜 자원 상한과 원인을 명확히 했다.
+- 원격 로그에서 첫 app launch의 import flow는 통과하고 이후 screenshot app launch만 두 번 연속 Flutter unified-log/VM service 발견 전에 멈춘 것을 확인했다. CI와 beta는 두 계약을 `ios_ci_suite_test.dart`에 함께 등록해 한 app launch와 한 VM connection에서 순서대로 실행한다. 실제 로컬 Simulator에서 Xcode build 15.3초 뒤 두 테스트가 총 11초에 연속 통과했다. suite 전체는 600초로 제한하며 일반 실패·자식의 자체 `124`·복구 실패·두 번째 timeout·CI 취소 신호는 재시도하지 않고 그대로 실패한다.
 - GitHub Pages는 아직 게시되지 않았고 `store/metadata.json`은 `ready_for_submission: false`다. GitHub의 `production` environment와 store credential도 아직 없으므로 모든 실제 제출·업로드는 의도대로 대기 상태다.
 - Android/iOS 실제 기기 콜드 스타트, TTS, TalkBack/VoiceOver, 30분 연속 재생, 실제 store key 서명과 beta 업로드는 남아 있다.
 
@@ -85,9 +86,11 @@
 | 공개 저장소 | [dldnfl1357/markspeak](https://github.com/dldnfl1357/markspeak) |
 | 기본 브랜치 | `main` |
 | `main` 커밋 | `53c73bf` `feat: initialize Markspeak core` |
-| 원격 통합 브랜치 | `origin/work` — `7958636` 원격 CI 검증 문서 병합, 이번 runner 수정 병합 전 기준 |
-| 로컬 통합 브랜치 | `work` — `7958636`로 `origin/work`와 일치, `fdbc0c3` runner 수정은 기능 브랜치에서 검증 완료 |
+| 원격 통합 브랜치 | `origin/work` — `9cf5790` iOS timeout runner 병합 |
+| 로컬 통합 브랜치 | `work` — `9cf5790`로 `origin/work`와 일치, 단일-launch suite는 기능 브랜치에서 검증 중 |
+| iOS CI timeout runner 병합 | `9cf5790` `merge: bound iOS simulator integration tests` |
 | iOS CI timeout 복구 커밋 | `fdbc0c3` `fix(ci): recover hung iOS simulator tests` |
+| iOS CI 단일-launch 커밋 | `934d33c` `fix(ci): run iOS integration flows in one launch` |
 | CI signing 수정 커밋 | `93adff2` `fix(ci): use Flutter signing check entrypoint` |
 | release CI 커밋 | `f920f11` `ci(release): add mobile quality gates and signing guard` |
 | integration 구현 커밋 | `c2eafec` `test(integration): cover import playback and safe deletion` |
@@ -135,9 +138,9 @@
 | 중복 복사본 재개방 복원력 커밋 | `f8c9038` `fix(storage): stabilize duplicate retries across restart` |
 | document timestamp 정밀도 커밋 | `9864f04` `test(storage): lock document timestamp precision` |
 | 2026-07-18 진행 체크포인트 커밋 | `b3c7d27` `docs(status): add July 18 progress checkpoint` |
-| 원격 Actions 실행 | [29624557143](https://github.com/dldnfl1357/markspeak/actions/runs/29624557143) signing 결함 검출, [29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859) 세 job 통과, [29625507392](https://github.com/dldnfl1357/markspeak/actions/runs/29625507392) 두 attempt의 iOS debug connection 무응답 검출 |
+| 원격 Actions 실행 | [29624557143](https://github.com/dldnfl1357/markspeak/actions/runs/29624557143) signing 결함 검출, [29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859) 세 job 통과, [29625507392](https://github.com/dldnfl1357/markspeak/actions/runs/29625507392) iOS 첫 launch 무응답, [29627545886](https://github.com/dldnfl1357/markspeak/actions/runs/29627545886) 두 번째 launch의 bounded 반복 timeout 검출 |
 
-`work`는 reader UI 이후 release 자동화, 통합 테스트, store 자산, 성능·접근성·TTS·저장소 안정화 계약을 마일스톤 단위로 병합했다. 2026-07-18 GitHub CLI 자격 증명에 `workflow` scope를 승인해 누적 변경을 처음 원격에 반영했고, 최초 CI가 ignored Gradle wrapper에 의존한 signing 검사 결함을 검출했다. `93adff2`에서 실제 Flutter release 진입점과 독립 회귀 테스트로 수정한 뒤 원격 CI 세 job이 통과했다. 이후 동일 code base의 후속 push가 iOS debug connection 무응답을 두 attempt에서 재현해 `fdbc0c3`의 bounded runner로 보강했다. `main`에는 reader UI 이후의 릴리스 안정화 변경이 아직 합쳐지지 않았다.
+`work`는 reader UI 이후 release 자동화, 통합 테스트, store 자산, 성능·접근성·TTS·저장소 안정화 계약을 마일스톤 단위로 병합했다. 2026-07-18 GitHub CLI 자격 증명에 `workflow` scope를 승인해 누적 변경을 처음 원격에 반영했고, 최초 CI가 ignored Gradle wrapper에 의존한 signing 검사 결함을 검출했다. `93adff2`에서 실제 Flutter release 진입점과 독립 회귀 테스트로 수정한 뒤 원격 CI 세 job이 통과했다. 이후 iOS debug connection 무응답을 bounded runner로 제한했고, 원격 실패가 두 번째 app launch에 집중된다는 증거에 따라 두 integration 계약을 한 suite entrypoint로 결합했다. `main`에는 reader UI 이후의 릴리스 안정화 변경이 아직 합쳐지지 않았다.
 
 현재 로컬 개발 사이클의 중심 파일:
 
@@ -150,6 +153,7 @@
 - `app/android/key.properties.example`: 로컬 서명 설정 예시
 - `scripts/check-android-release-signing.sh`, `scripts/test-android-release-signing-check.sh`: fresh checkout의 Flutter release 진입점에서 서명 재료 누락을 차단하고 예상 오류·무관 오류·거짓 성공을 구분하는 계약
 - `scripts/run-ios-simulator-test.rb`, `scripts/test-ios-simulator-test-runner.rb`: iOS integration 명령의 process-group timeout, timeout-only Simulator 초기화·1회 재시도, 일반 실패·복구 실패·취소 신호 fail-closed 계약
+- `app/integration_test/ios_ci_suite_test.dart`: import/relaunch와 합성 screenshot 상태 계약을 한 iOS app/VM connection에 순서대로 등록해 반복 launch의 unified-log discovery flake를 줄이는 CI·beta entrypoint
 - `scripts/check-android-artifact-size.sh`, `scripts/check-android-release-privacy.sh`: AAB 크기 예산과 merged manifest 권한/network 회귀 차단
 - `scripts/measure-android-cold-start.sh`, `scripts/test-android-cold-start.rb`: release candidate process-cold Activity 표시 5회 측정과 debug·기기·activity·timing fail-closed 계약
 - `scripts/check-ios-app-privacy.sh`: built app의 usage-description key와 embedded privacy manifest 회귀 차단
@@ -190,7 +194,7 @@
 | 2. Playback state machine | 완료 | 직렬 명령 처리, 중복 play 차단, pause/resume, stale callback generation, 1회 재시도, 진행 저장, 설정·정지 실패 뒤 unsafe recovery 차단과 재준비, foreground 이탈 pause/no-auto-resume | 실제 OS callback 지연과 lifecycle/interruption 검증 |
 | 3. 파일과 문서 라이브러리 | 완료 | 파일 선택, 5 MiB 제한, 엄격한 UTF-8/NUL 검사, SHA-256 중복 및 유실·손상 내부 복사본의 단일 atomic restore 재입력 복구 정책, 열기 시 byte read 전 크기 상한/metadata 사전 검사와 stat/read 경합을 막는 bounded read 및 hash/content 무결성 검사, 본문·progress read 성공 뒤 recency write 순서, symbolic link 경로 이탈을 거부하는 atomic create/restore와 이중 실패 원인 보존·startup `.part` 정리, SQLite read/write invariant와 authoritative document 검증, startup recovery 선완료·원인 오류 보존, provider 생성·dispose 경합 정리, 중단 import artifact·손상 progress 격리와 self-heal, metadata commit 기준의 삭제 rollback·지연 정리 복구, 실패 후 재시도 가능한 repository/database close, Android/iOS의 앱 트리 폐기·DB 재개방 통합 검증 | Android Files와 iOS Files/iCloud 공급자 실제 기기 검증 |
 | 4. Reader UI | 진행 | 문서 목록, empty/loading/error, 동시 import 병합·최신 load·dispose 경합 안전성, Markdown reader, player bar, versioned 단일 payload 음성·속도·음높이·코드 설정, reader 초기화와 설정 적용 중 dispose 취소 안전성, 다크 모드, 앱 내 개인정보/지원 고지, production preferences로 설정·진행을 복원하는 import-to-relaunch-to-completion 통합 테스트, 자동 label/tap target/contrast와 200% 글자 계약 | 실제 TalkBack/VoiceOver focus·발음·rotor와 앱 TTS 충돌 검증 |
-| 5. 출시 안정화 | 진행 | GitHub-hosted CI 3개 job, iOS integration process-group timeout과 timeout-only Simulator reset·1회 재시도, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, Android cold-start 측정 도구, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | 실제 기기 cold-start, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
+| 5. 출시 안정화 | 진행 | GitHub-hosted CI 3개 job, iOS integration 단일-launch suite와 process-group timeout·timeout-only Simulator reset·1회 재시도, Markdown 문서 무결성, P0 20개 추적성·민감 파일/logging 계약, Android cold-start 측정 도구, 액션 SHA 고정, Android signing fail-closed, Fastlane lockfile, beta/production workflow, iOS manual signing, artifact 크기/privacy 계약, 공개 정책 HTML, ko-KR 문구 초안, platform/App Store/Google Play listing 아이콘, Google Play feature graphic 후보, 합성 fixture screenshot 자동화와 iOS/Android 후보 각 5개 | 실제 기기 cold-start, store preview 확인, 실제 RC 재캡처·승인, Pages 게시, GitHub environment와 실제 store credential, Internal/TestFlight 첫 업로드 |
 
 ## 4. 구현된 사용자 흐름
 
@@ -239,7 +243,7 @@
 | 검증 | 결과 |
 | --- | --- |
 | Flutter/Dart | Flutter 3.44.6, Dart 3.12.2 |
-| `dart format --output=none --set-exit-if-changed .` | 62개 Dart 파일, 변경 0건 |
+| `dart format --output=none --set-exit-if-changed .` | 63개 Dart 파일, 변경 0건 |
 | `flutter analyze` | 문제 0건 |
 | `flutter test` | 160개 테스트 통과 |
 | `FlutterTtsSpeechEngine` adapter 계약 | Android 문자열 `network_required`의 `0`/`1` 정규화, `notInstalled` 제외, locale·voice·속성·stop 거부, online/locale 불일치 voice의 mutation 전 거부, Android 오류 숫자 정규화와 stop 실패 중 dispose stream 정리를 포함한 12개 통과 |
@@ -267,10 +271,10 @@
 | 내부 복사본 bounded read 계약 | file adapter가 요청 limit을 넘는 파일을 초과 감지용 1 byte에서 `file_read_limit_exceeded`로 중단하는 unit 1개, 길이 조회 직후 파일을 1 byte 늘리는 경합에서도 repository가 `corrupt_document_copy`로 정규화하고 metadata·progress·최근 열람 시각을 보존하는 unit 1개 통과. 수정 전 stat 뒤 커진 전체 파일이 unbounded `readAsBytes`에 도달하던 경로 확인 |
 | 문서 열기 side-effect ordering 계약 | 실제 SQLite delegate의 progress read 실패를 주입해 `updateLastOpenedAt` 0회, 내부 파일·metadata·progress·최근 열람 시각 보존을 repository unit 1개로 검증. 수정 전 실패한 open이 recency를 먼저 갱신하던 경로 확인 |
 | atomic 임시 파일 이중 실패 계약 | write/restore move 실패와 temporary cleanup 실패를 함께 주입해 최초 app-owned/fallback 오류와 기존 destination 보존, 완전한 `.part` 잔류를 file adapter unit 2개로 검증했다. 실제 SQLite를 닫고 재개방한 production startup recovery가 metadata 없는 safe-ID `.part`를 정리하는 repository unit 1개 통과. 수정 전 cleanup `FileSystemException`이 원인 오류를 가리던 경로 확인 |
-| 2026-07-18 진행 문서 계약 | iOS runner 수정 최종본에서 Markdown 18개 링크·code fence·heading anchor, P0 요구사항 20개 추적성, Git 추적 경로 228개 중 text 187개의 민감정보·production logging 검사를 재실행해 통과 |
+| 2026-07-18 진행 문서 계약 | 단일-launch suite 최종본에서 Markdown 18개 링크·code fence·heading anchor, P0 요구사항 20개 추적성, Git 추적 경로 229개 중 text 188개의 민감정보·production logging 검사를 재실행해 통과 |
 | P0 요구사항 추적성 계약 | FR 12개·NFR 8개의 digest, ID 누락·중복·순서, 자동/수동 근거와 repository-local 경로 검사 통과 |
 | Markdown 문서 무결성 계약 | fixture를 제외한 Git Markdown 18개의 code fence·local link·heading anchor 통과. 임시 probe의 unclosed fence, missing file, missing anchor를 각각 의도대로 거부한 뒤 probe 제거 |
-| 민감정보·logging 계약 | 228개 Git 추적 경로 중 187개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
+| 민감정보·logging 계약 | 229개 Git 추적 경로 중 188개 text 파일에서 금지 signing/credential 이름과 private-key 본문 없음, production log는 metadata-only 1곳 allowlist 통과 |
 | 오프라인 저장 voice 계약 | network-required와 locale 불일치 저장 voice의 session 폴백, preference 1회 삭제와 안내, 설정 UI의 online voice 비활성화 통과 |
 | Flutter 접근성 계약 | 빈/채워진 목록, reader light/dark, 설정, 개인정보 화면의 label·48dp Android/44pt iOS tap target·text contrast와 200% 글자 전체 흐름 7개 통과 |
 | large-document compiler 기준값 | Dart 3.12.2에서 1 MiB 10,697 segments/584ms/최대 event-loop 지연 4.5ms, 5 MiB 53,497 segments/2.62s/10.6ms; 5초/250ms 예산 통과 |
@@ -278,13 +282,14 @@
 | import/relaunch 통합 — Android | Android 15/API 35 Google APIs arm64 AVD에서 import, production preferences에 코드 원문 읽기 저장, 첫 구간 진행 저장, 앱 트리 폐기·DB 재개방, 설정·두 번째 코드 구간 복원과 발화·완료, 내부 복사 삭제·외부 원본 보존·기존 설정 원복 1개 통과 |
 | import/relaunch 통합 — iOS | iPhone 17 Pro Simulator, iOS 26.5에서 같은 흐름 1개 통과 |
 | iOS Simulator timeout 복구 계약 | fake Flutter/xcrun으로 정상 성공, 일반 실패, 자식 자체 `124`, runner timeout 후 1회 성공, 두 번 timeout, erase 실패, 120초 전체 복구 예산 소진, `TERM`의 자식 process-group 전달, unsafe 입력 거부를 검증했다. 실제 iPhone 17 Pro Simulator/iOS 26.5에서 Xcode build 뒤 debug connection 무응답을 재현해 480초에 자식 그룹 종료, shutdown/erase/boot 74초, 두 번째 Xcode build 16.8초와 통합 테스트 6초 통과, 최종 Simulator shutdown을 확인했다. |
+| iOS 단일-launch CI suite | `ios_ci_suite_test.dart`가 import/relaunch flow를 먼저, 합성 screenshot 상태 flow를 다음에 같은 app launch로 등록하는 정적 계약을 통과했다. 실제 iPhone 17 Pro Simulator/iOS 26.5에서 Xcode build 15.3초 뒤 import와 screenshot 2개 테스트가 총 11초에 통과했고 Simulator shutdown을 확인했다. |
 | `flutter test integration_test/store_screenshot_test.dart -d <simulator>` | iPhone 17 Pro Simulator, iOS 26.5에서 5개 화면을 포함한 1개 통과 |
 | opt-in platform TTS smoke — iOS | iPhone 17 Pro Simulator, iOS 26.5에서 비네트워크 영어 stop과 한국어·영어 완료 callback 2개 통과. 가청 출력과 실제 기기 통과를 의미하지 않음 |
 | opt-in platform TTS smoke — Android | Android 15/API 35 Google APIs arm64 AVD에서 비네트워크 영어 stop 1개 통과, 영어 완료 뒤 한국어는 1회 재시도까지 `speech_service_unavailable`로 실패. Google TTS logcat의 두 `ERROR_SERVICE(-4)`가 app-owned code로 정규화됨을 확인하고 실제 Android 기기 검증으로 이관 |
 | `flutter build appbundle --debug` | `app-debug.aab` 생성 성공 |
 | `flutter build ios --simulator --debug` | Android 빌드 종료 뒤 단독 실행해 `Runner.app` 생성 성공. 두 Flutter build 동시 실행은 shared ephemeral package 정리 경합을 일으켜 최종 검증에서는 직렬화 |
 | GitHub Actions workflow 구문 | Ruby YAML parser로 workflow 3개·job 9개 parse 통과. 현재 shell에는 `actionlint`가 없어 이번 diff의 actionlint 재실행은 못했으며 새 runner workflow의 원격 parse/execution은 병합 push에서 확인한다. |
-| GitHub-hosted CI | `work@b7aac49`의 [실행 29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859)에서 Release configuration 32초, Quality and Android builds 9분 58초, iOS Simulator build 14분 25초로 모두 통과했다. `work@7958636`의 [실행 29625507392](https://github.com/dldnfl1357/markspeak/actions/runs/29625507392)는 release configuration·Android가 통과했지만 iOS가 두 attempt 모두 Xcode build 뒤 무응답으로 30분 timeout 취소돼 runner 수정의 직접 근거가 됐다. |
+| GitHub-hosted CI | `work@b7aac49`의 [실행 29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859)은 세 job 모두 통과했다. `work@7958636`의 [실행 29625507392](https://github.com/dldnfl1357/markspeak/actions/runs/29625507392)는 iOS 첫 launch가 두 번 멈춰 30분 취소됐다. bounded runner를 반영한 `work@9cf5790`의 [실행 29627545886](https://github.com/dldnfl1357/markspeak/actions/runs/29627545886)은 release configuration 39초·Android 4분 40초·iOS import launch 6분 3초를 통과했고, 이후 screenshot launch가 Xcode build 44.7초/46.2초 뒤 각각 360초 멈춰 21분 41초에 `124`로 실패했다. 결합 suite 원격 재검증은 다음 병합 push에서 수행한다. |
 | release 입력 계약 | stable SemVer, build 번호, rollout, 명시 확인 성공/실패 경우 통과 |
 | Fastlane 설정 | Fastlane 2.237.0 lane parse와 credential/artifact fail-closed 테스트 통과 |
 | release signing 누락 경로 | wrapper가 없는 detached worktree와 GitHub fresh checkout에서 Flutter release 진입점이 의도한 signing 오류로 차단됨을 확인했다. fake 계약은 예상 오류만 성공으로 인정하고 무관 오류와 서명 없는 거짓 성공을 실패시킨다. |
@@ -324,13 +329,13 @@
 3. macOS 15 iOS Simulator
    - Flutter 3.44.6
    - 사용 가능한 iPhone Simulator 자동 부팅
-   - 실제 SQLite/file/preferences adapter와 fake TTS를 사용해 import, 앱 트리 폐기·DB 재개방 뒤 설정·진행 복원, 완료와 delete를 잇는 통합 테스트. 명령은 480초로 제한하고 timeout일 때만 Simulator를 초기화해 1회 재시도
-   - production 앱 구성과 합성 fixture를 사용하는 store screenshot 상태 통합 테스트. 명령은 360초로 제한하고 같은 fail-closed 복구 정책 적용
+   - 실제 SQLite/file/preferences adapter와 fake TTS를 사용해 import, 앱 트리 폐기·DB 재개방 뒤 설정·진행 복원, 완료와 delete를 잇는 통합 계약과 production 앱 구성·합성 fixture의 store screenshot 상태 계약을 한 app launch에서 순서대로 실행
+   - 단일 suite 명령을 600초로 제한하고 timeout일 때만 Simulator를 초기화해 1회 재시도. beta도 같은 entrypoint와 runner 사용
    - iOS Simulator debug 빌드
    - CoreGraphics app icon/feature graphic 생성기와 screenshot 정규화기 type-check·재생성, platform/store asset과 screenshot 계약 검사
    - Debug 도구의 정확한 local-network 문구만 허용하고 embedded privacy manifest 검사
 
-CI workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. Git push 자격 증명에는 `workflow` scope를 별도로 승인했고, 토큰 문자열을 파일이나 로그에 기록하지 않은 채 명령 범위 `GH_TOKEN`으로 push했다. 최초 [실행 29624557143](https://github.com/dldnfl1357/markspeak/actions/runs/29624557143)은 release configuration과 iOS를 통과하고 Android signing 검사에서 fresh checkout에 없는 `app/android/gradlew` 직접 호출을 검출했다. 검사 진입점을 `flutter build appbundle --release --no-pub`로 바꾸고 독립 회귀 테스트를 추가한 [실행 29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859)은 세 job을 모두 통과했다. 후속 [실행 29625507392](https://github.com/dldnfl1357/markspeak/actions/runs/29625507392)는 두 attempt에서 iOS debug connection 무응답을 반복했고, job timeout이 자식 프로세스를 정리할 때까지 30분을 소진했다. 새 runner는 integration 명령을 독립 process group으로 제한하고 `INT`/`TERM`도 자식 그룹에 전달하며, timeout일 때만 120초 전체 복구 예산으로 ephemeral Simulator를 초기화해 1회 재시도한다.
+CI workflow 권한은 `contents: read`만 사용하고 checkout credential을 남기지 않는다. 외부 action은 검증한 release commit SHA로 고정했다. Git push 자격 증명에는 `workflow` scope를 별도로 승인했고, 토큰 문자열을 파일이나 로그에 기록하지 않은 채 명령 범위 `GH_TOKEN`으로 push했다. 최초 [실행 29624557143](https://github.com/dldnfl1357/markspeak/actions/runs/29624557143)은 release configuration과 iOS를 통과하고 Android signing 검사에서 fresh checkout에 없는 `app/android/gradlew` 직접 호출을 검출했다. 검사 진입점을 `flutter build appbundle --release --no-pub`로 바꾼 [실행 29624927859](https://github.com/dldnfl1357/markspeak/actions/runs/29624927859)은 세 job을 모두 통과했다. 후속 [실행 29625507392](https://github.com/dldnfl1357/markspeak/actions/runs/29625507392)는 iOS 첫 launch 무응답을 반복했고, bounded runner를 반영한 [실행 29627545886](https://github.com/dldnfl1357/markspeak/actions/runs/29627545886)은 첫 launch는 통과했지만 두 번째 launch가 초기화 전후 멈춘다는 범위를 분리했다. runner는 integration 명령을 독립 process group으로 제한하고 `INT`/`TERM`도 자식 그룹에 전달하며, timeout일 때만 120초 전체 복구 예산으로 ephemeral Simulator를 초기화해 1회 재시도한다. CI와 beta는 VM service 발견이 필요한 app launch를 하나로 줄인 `ios_ci_suite_test.dart`를 600초 제한으로 실행한다.
 
 `release-beta.yml`은 넓은 tag glob을 trigger로 사용하되 script에서 stable SemVer를 엄격히 재검증하고 tag commit이 `main`에 포함됐을 때만 진행한다. 모든 품질 게이트 뒤에 동일한 build 번호로 signed AAB/IPA를 만들고 Play Internal과 TestFlight까지만 업로드한다. Android upload keystore는 build step 종료 시 제거하고 Play service account JSON은 artifact 검증이 끝난 upload step에만 노출한다. signed AAB와 archived iOS app도 upload 전에 privacy 계약을 다시 검사한다.
 
@@ -363,7 +368,7 @@ iOS Release/Profile은 `APPLE_TEAM_ID`, Apple Distribution certificate, `match A
 | Google Play feature graphic은 후보 상태 | 크기·color·safe-area 계약과 원본 검토는 통과했지만 실제 Console crop에서 아이콘과 함께 보이는 결과는 미확인 | Play Console record 준비 후 여러 listing surface preview를 확인하고 승인 |
 | iOS/Android screenshot은 후보 상태 | debug Simulator/Emulator와 합성 fixture 결과라 실제 release binary의 최종 store 제출 자산은 아님 | 실제 RC로 플랫폼별 재캡처하고 두 store preview에서 잘림·문구·순서를 검토한 뒤 명시적으로 승인 |
 | store metadata 초안 | developer entity, 실제 binary/SDK, 최종 자산이 확정되지 않음 | `ready_for_submission: false` 유지, 제출 직전 Console 질문과 실제 artifact 재검토 |
-| hosted iOS Simulator debug connection flake | 같은 커밋의 한 실행은 통과했지만 후속 두 attempt가 Xcode build 뒤 무응답이 됨 | timeout-only 초기화·1회 재시도로 runner 자원 소진을 제한하고, 일반 실패나 반복 timeout은 숨기지 않은 채 원격 실행 기록을 계속 분리해 관찰 |
+| hosted iOS Simulator debug connection flake | 첫 app launch 또는 같은 job의 두 번째 launch가 Xcode build 뒤 Flutter unified-log/VM service 발견 전에 간헐적으로 멈춤 | import와 screenshot 계약을 한 app launch로 결합하고 timeout-only 초기화·1회 재시도로 자원 소진을 제한한다. 일반 실패나 반복 timeout은 숨기지 않은 채 원격 실행 기록을 계속 분리해 관찰 |
 
 완전한 백그라운드 재생은 MVP 보장 범위가 아니다. 실제 기기 검증 전에는 스토어 설명에 화면 잠금이나 백그라운드 연속 재생을 포함하지 않는다.
 
@@ -419,8 +424,11 @@ dart format --output=none --set-exit-if-changed .
 flutter analyze
 flutter test --coverage
 dart run tool/benchmark_large_document.dart --sizes-mib=1,5
-flutter test integration_test/import_and_play_test.dart -d <android-or-ios-device-id>
-flutter test integration_test/store_screenshot_test.dart -d <simulator-udid>
+flutter test integration_test/import_and_play_test.dart -d <android-device-id>
+ruby ../scripts/run-ios-simulator-test.rb \
+  --timeout-seconds 600 \
+  <simulator-udid> \
+  integration_test/ios_ci_suite_test.dart
 flutter build appbundle --debug
 flutter build ios --simulator --debug
 ```
