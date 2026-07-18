@@ -331,7 +331,12 @@ final class LocalDocumentRepository implements DocumentRepository {
     }
   }
 
-  DateTime _now() => _clock().toUtc();
+  DateTime _now() {
+    return DateTime.fromMillisecondsSinceEpoch(
+      _clock().toUtc().millisecondsSinceEpoch,
+      isUtc: true,
+    );
+  }
 
   void _ensureOpen() {
     if (_closed) {
