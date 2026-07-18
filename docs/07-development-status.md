@@ -13,7 +13,7 @@
 | 항목 | 현재 상태 |
 | --- | --- |
 | 최근 완료 구현 | `flutter_tts`가 terminal callback에서 native utterance ID를 제거하는 조건에서, stop 뒤 늦은 이전 `cancelled`/`completed`를 새 발화로 잘못 귀속하던 경합을 재현했다. adapter가 제출 순서 callback slot과 terminalized tombstone을 유지하도록 수정하고 plugin 거부 정리까지 회귀 테스트로 고정했다. |
-| 자동 검증 기준선 | Flutter 3.44.6/Dart 3.12.2에서 Dart 63개 파일 format, analyze, unit/widget 165개, 전체 line coverage 90.62%, 1 MiB benchmark, Android debug/release AAB, iOS 단일-launch suite 2개·platform TTS smoke 2개·Simulator build, release·privacy·문서·자산 계약이 모두 통과했다. |
+| 자동 검증 기준선 | Flutter 3.44.6/Dart 3.12.2에서 Dart 63개 파일 format, analyze, unit/widget 166개, 전체 line coverage 90.62%, 1 MiB benchmark, Android debug/release AAB, iOS 단일-launch suite 2개·platform TTS smoke 2개·Simulator build, release·privacy·문서·자산 계약이 모두 통과했다. 로컬에서 Android debug APK와 unsigned iOS Simulator 앱도 재빌드했다. |
 | 출시 상태 | 자동 게이트는 통과했지만 실제 Android/iPhone이 연결되지 않았고 GitHub Pages, store credential, `production` environment도 준비되지 않아 출시 불가 판정을 유지한다. |
 | 다음 실행 작업 | Android/iOS 실제 기기에서 TTS callback 순서·가청·오프라인 smoke와 cold-start·접근성·interruption을 검증한 뒤 Pages와 Internal/TestFlight 업로드를 진행한다. |
 
@@ -32,7 +32,7 @@
 ### 누적 구현·검증 요약
 
 - 문서 가져오기부터 Markdown 표시, 온디바이스 TTS 재생, 진행 위치 복원까지 MVP 핵심 흐름이 구현됐다.
-- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 165개로 검증했다.
+- Markdown compiler, playback state machine, 문서 저장소, reader UI와 개인정보 안내를 unit/widget 테스트 166개로 검증했다.
 - UTF-8 1 MiB 이상 Markdown 컴파일을 별도 Dart isolate로 분리했고, 결정적 1/5 MiB benchmark와 CI 응답성 예산으로 UI isolate 동기 파싱 재유입을 차단한다.
 - Android release candidate의 process-cold Activity 표시 `TotalTime`을 기본 5회 측정해 median·최악값을 기록하는 도구를 추가했다. debug·미설치·비정상 timing은 실패시키고 Emulator와 실제 기기 근거를 구분한다. 이 값은 문서 목록 준비 완료가 아니므로 NFR-001 실제 기기 QA를 대체하지 않는다.
 - 빈/채워진 문서 목록, reader light/dark, 설정과 개인정보 화면은 Flutter의 label·Android/iOS tap target·text contrast 지침을 통과하며 200% 글자 핵심 흐름도 자동 검증한다.
@@ -257,7 +257,7 @@
 | `FlutterTtsSpeechEngine` adapter 계약 | 늦은 이전 cancel/complete 격리 2개, 자동 stop 뒤 callback drain 1개, plugin 거부·예외 slot 정리 2개를 포함한 17개 통과 |
 | `dart format --output=none --set-exit-if-changed .` | 63개 Dart 파일, 변경 0건 |
 | `flutter analyze` | 문제 0건 |
-| `flutter test --coverage` | 165개 테스트 통과, 전체 line 2,030/2,240(90.62%), `FlutterTtsSpeechEngine` 136/143(95.10%) |
+| `flutter test --coverage` | 166개 테스트 통과, 전체 line 2,030/2,240(90.62%), `FlutterTtsSpeechEngine` 136/143(95.10%) |
 | 1 MiB Markdown benchmark | compile 616.972ms, 최대 event-loop 지연 3.896ms로 5,000ms/250ms 예산 통과 |
 | Android debug AAB | `app-debug.aab` 75,546,873바이트 생성 성공 |
 | Android release fail-closed·산출물 | credential 누락 차단 통과, 일회용 키 `app-release.aab` 52,715,972바이트 생성, 57,376,789바이트 상한과 release privacy manifest 통과. 일회용 키는 검증 직후 제거 |
@@ -524,7 +524,7 @@ FLUTTER_BIN=/absolute/path/to/flutter scripts/capture-android-store-screenshots.
 현재 판정은 **출시 불가, 내부 개발 계속 가능**이다.
 
 - [x] MVP 핵심 기능 구현
-- [x] unit/widget 165개, Android 설정·진행 import/relaunch 통합 1개, iOS 기본 통합 2개와 platform callback smoke 2개, analyze, Android debug, iOS Simulator 로컬 통과
+- [x] unit/widget 166개, Android 설정·진행 import/relaunch 통합 1개, iOS 기본 통합 2개와 platform callback smoke 2개, analyze, Android debug, iOS Simulator 로컬 통과
 - [x] Android release signing fail-closed 로컬 검증
 - [x] tag/build/rollout 계약과 Fastlane lane fail-closed 로컬 검증
 - [x] Play Internal/TestFlight 및 required-reviewer production workflow 구현
