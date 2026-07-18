@@ -15,14 +15,12 @@ abstract interface class DocumentFileStore {
 
   Future<void> writeAtomically(String relativePath, List<int> bytes);
 
-  Future<void> replaceAtomically(String relativePath, List<int> bytes);
+  Future<void> restoreAtomically(String relativePath, List<int> bytes);
 
   Future<List<int>> readBounded(
     String relativePath, {
     required int maximumBytes,
   });
-
-  Future<bool> exists(String relativePath);
 
   Future<int?> lengthIfExists(String relativePath);
 
@@ -79,29 +77,22 @@ final class IoDocumentFileStore implements DocumentFileStore {
 
   @override
   Future<void> writeAtomically(String relativePath, List<int> bytes) {
-    return _writeAtomically(
-      relativePath,
-      bytes,
-      replaceExisting: false,
-      failureCode: 'file_write_failed',
-    );
+    return _writeAtomically(relativePath, bytes, mode: _AtomicWriteMode.create);
   }
 
   @override
-  Future<void> replaceAtomically(String relativePath, List<int> bytes) {
+  Future<void> restoreAtomically(String relativePath, List<int> bytes) {
     return _writeAtomically(
       relativePath,
       bytes,
-      replaceExisting: true,
-      failureCode: 'file_replace_failed',
+      mode: _AtomicWriteMode.restore,
     );
   }
 
   Future<void> _writeAtomically(
     String relativePath,
     List<int> bytes, {
-    required bool replaceExisting,
-    required String failureCode,
+    required _AtomicWriteMode mode,
   }) async {
     File? temporary;
     try {
@@ -111,11 +102,7 @@ final class IoDocumentFileStore implements DocumentFileStore {
       if (await Directory(destination.path).exists()) {
         throw const DocumentStorageFailure('file_collision');
       }
-      final destinationExists = await destination.exists();
-      if (replaceExisting && !destinationExists) {
-        throw const DocumentStorageFailure('file_replace_missing');
-      }
-      if (!replaceExisting && destinationExists) {
+      if (mode == _AtomicWriteMode.create && await destination.exists()) {
         throw const DocumentStorageFailure('file_collision');
       }
       if (await temporary.exists()) {
@@ -128,7 +115,7 @@ final class IoDocumentFileStore implements DocumentFileStore {
       rethrow;
     } catch (_) {
       await _cleanupTemporaryBestEffort(temporary);
-      throw DocumentStorageFailure(failureCode);
+      throw DocumentStorageFailure(mode.failureCode);
     }
   }
 
@@ -169,17 +156,6 @@ final class IoDocumentFileStore implements DocumentFileStore {
       rethrow;
     } catch (_) {
       throw const DocumentStorageFailure('file_read_failed');
-    }
-  }
-
-  @override
-  Future<bool> exists(String relativePath) async {
-    try {
-      return File(await _resolve(relativePath)).exists();
-    } on DocumentFailure {
-      rethrow;
-    } catch (_) {
-      throw const DocumentStorageFailure('file_check_failed');
     }
   }
 
@@ -371,4 +347,13 @@ final class IoDocumentFileStore implements DocumentFileStore {
   static Future<void> _moveFile(File source, String destination) async {
     await source.rename(destination);
   }
+}
+
+enum _AtomicWriteMode {
+  create('file_write_failed'),
+  restore('file_restore_failed');
+
+  const _AtomicWriteMode(this.failureCode);
+
+  final String failureCode;
 }

@@ -141,11 +141,7 @@ final class LocalDocumentRepository implements DocumentRepository {
         try {
           await _readStoredCopy(existing);
         } on CorruptDocumentCopyFailure {
-          if (await _fileStore.exists(existing.localPath)) {
-            await _fileStore.replaceAtomically(existing.localPath, bytes);
-          } else {
-            await _fileStore.writeAtomically(existing.localPath, bytes);
-          }
+          await _fileStore.restoreAtomically(existing.localPath, bytes);
         }
         final openedAt = _now();
         await _metadataStore.updateLastOpenedAt(existing.id, openedAt);

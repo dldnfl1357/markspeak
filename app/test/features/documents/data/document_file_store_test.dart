@@ -39,14 +39,14 @@ void main() {
   test('staged deletion can roll back or commit', () async {
     await store.writeAtomically('documents/id.md', const [1]);
     final firstDeletion = await store.stageDelete('documents/id.md');
-    expect(await store.exists('documents/id.md'), isFalse);
+    expect(await store.lengthIfExists('documents/id.md'), isNull);
 
     await store.rollbackDelete(firstDeletion);
-    expect(await store.exists('documents/id.md'), isTrue);
+    expect(await store.lengthIfExists('documents/id.md'), 1);
 
     final secondDeletion = await store.stageDelete('documents/id.md');
     await store.commitDelete(secondDeletion);
-    expect(await store.exists('documents/id.md'), isFalse);
+    expect(await store.lengthIfExists('documents/id.md'), isNull);
   });
 
   test(
@@ -125,7 +125,7 @@ void main() {
     expect(await File(p.join(outside.path, 'id.md')).exists(), isFalse);
   });
 
-  test('rejects reads and replacement through a symbolic-link file', () async {
+  test('rejects reads and restoration through a symbolic-link file', () async {
     final outside = await File(
       p.join(root.parent.path, '${p.basename(root.path)}-outside.md'),
     ).writeAsBytes(const [9]);
@@ -146,7 +146,7 @@ void main() {
       _throwsUnsafeLocalPath(),
     );
     await expectLater(
-      store.replaceAtomically('documents/id.md', const [1, 2, 3]),
+      store.restoreAtomically('documents/id.md', const [1, 2, 3]),
       _throwsUnsafeLocalPath(),
     );
     expect(await outside.readAsBytes(), [9]);
@@ -211,10 +211,8 @@ void main() {
     expect(await File('${destination.path}.part').exists(), isFalse);
   });
 
-  test('atomic replacement swaps an existing file', () async {
-    await store.writeAtomically('documents/id.md', const [1, 2, 3]);
-
-    await store.replaceAtomically('documents/id.md', const [4, 5]);
+  test('atomic restoration creates a missing file', () async {
+    await store.restoreAtomically('documents/id.md', const [4, 5]);
 
     expect(await store.readBounded('documents/id.md', maximumBytes: 2), [4, 5]);
     expect(
@@ -223,7 +221,19 @@ void main() {
     );
   });
 
-  test('a replacement move failure preserves the existing file', () async {
+  test('atomic restoration swaps an existing file', () async {
+    await store.writeAtomically('documents/id.md', const [1, 2, 3]);
+
+    await store.restoreAtomically('documents/id.md', const [4, 5]);
+
+    expect(await store.readBounded('documents/id.md', maximumBytes: 2), [4, 5]);
+    expect(
+      await File(p.join(root.path, 'documents', 'id.md.part')).exists(),
+      isFalse,
+    );
+  });
+
+  test('a restoration move failure preserves the existing file', () async {
     await store.writeAtomically('documents/id.md', const [1, 2, 3]);
     final failingStore = IoDocumentFileStore(
       rootDirectory: root,
@@ -234,12 +244,12 @@ void main() {
     );
 
     await expectLater(
-      failingStore.replaceAtomically('documents/id.md', const [4, 5]),
+      failingStore.restoreAtomically('documents/id.md', const [4, 5]),
       throwsA(
         isA<DocumentStorageFailure>().having(
           (failure) => failure.code,
           'code',
-          'file_replace_failed',
+          'file_restore_failed',
         ),
       ),
     );
@@ -256,7 +266,7 @@ void main() {
   });
 
   test(
-    'a cleanup failure preserves the replacement error and destination',
+    'a cleanup failure preserves the restoration error and destination',
     () async {
       await store.writeAtomically('documents/id.md', const [1, 2, 3]);
       final failingStore = IoDocumentFileStore(
@@ -270,12 +280,12 @@ void main() {
       );
 
       await expectLater(
-        failingStore.replaceAtomically('documents/id.md', const [4, 5]),
+        failingStore.restoreAtomically('documents/id.md', const [4, 5]),
         throwsA(
           isA<DocumentStorageFailure>().having(
             (failure) => failure.code,
             'code',
-            'file_replace_failed',
+            'file_restore_failed',
           ),
         ),
       );
