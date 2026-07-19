@@ -38,6 +38,7 @@
 - Android release candidate의 process-cold Activity 표시 `TotalTime`을 기본 5회 측정해 median·최악값을 기록하는 도구를 추가했다. debug·미설치·비정상 timing은 실패시키고 Emulator와 실제 기기 근거를 구분한다. 이 값은 문서 목록 준비 완료가 아니므로 NFR-001 실제 기기 QA를 대체하지 않는다.
 - 빈/채워진 문서 목록, reader light/dark, 설정과 개인정보 화면은 Flutter의 label·Android/iOS tap target·text contrast 지침을 통과하며 200% 글자 핵심 흐름도 자동 검증한다.
 - Android Emulator와 iOS Simulator import 통합 테스트 1개가 외부 원본 파일 import, 앱 내부 복사와 SQLite, production preferences adapter의 코드 읽기 정책, AST 발화, fake TTS 진행 저장, 앱 트리 폐기와 DB 재개방 뒤 설정·다음 구간 복원, 완료와 앱 내부 복사 삭제를 한 흐름으로 검증한다. 테스트 전 설정은 종료 시 원복하며, 실제 OS 프로세스 종료·재실행은 실제 기기 gate로 유지한다.
+- opt-in 외부 Markdown 스모크는 임의 파일의 실제 바이트를 Simulator 내부에 쓰고 production `FileSelectorDocumentPicker` adapter·SQLite·내부 복사·AST compiler·삭제를 통과시킨다. 프로젝트 `README.md` 13,201바이트를 iPhone 17 Pro Simulator에서 113개 발화 구간으로 컴파일했고, 일반 앱 화면 표시와 진행 위치 `segment_index=4` 저장을 확인했다. 네이티브 document picker 탭 자체는 수동 경계로 유지한다.
 - opt-in platform TTS smoke는 설치된 비네트워크 한국어·영어 voice, 완료 callback과 stop 취소 불변식을 실제 adapter로 검사한다. iOS Simulator의 2개 callback 테스트는 통과했지만 실제 기기·가청 출력 근거는 아니며, Android AVD의 한국어 Google TTS 서비스 오류도 숨기지 않고 검출한다.
 - Android `TextToSpeech`의 음성 데이터·network·output·service·synthesis·invalid request 숫자 오류는 app-owned code로 정규화한다. 알 수 없는 callback은 `platform_speech_error`로 축소하고, UI에는 plugin 원문 대신 복구 행동을 안내한다.
 - 설정 또는 stop 실패로 기존 발화 종료가 불확실하면 `PlaybackSession`이 준비 상태를 해제해 재생·이전·다음 명령과 UI 제어를 차단한다. 새 `open()`에서 stop과 설정이 모두 성공해야 복구하며, 플랫폼 정리 실패에도 app-owned stream을 닫는다.

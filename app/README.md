@@ -36,6 +36,18 @@ reader 본문은 문단마다 읽기 전용 입력 semantics를 만드는 개별
 
 iOS Release/Profile은 store build에서만 `APPLE_TEAM_ID`, Apple Distribution 인증서와 `match AppStore com.woori.markspeak` profile을 요구한다. Simulator Debug build에는 이 설정을 강제하지 않는다. 실제 Apple signing material과 TestFlight upload는 계정 소유자가 readonly match 저장소와 App Store Connect secret을 연결한 뒤 검증한다.
 
+## 실제 Markdown 파일 Simulator 스모크
+
+임의의 Markdown 파일을 base64 compile-time 입력으로 Simulator 내부에 쓰고, production `FileSelectorDocumentPicker` adapter, SQLite repository, 내부 복사, Markdown compiler, 삭제와 외부 원본 보존까지 검증한다. `MARKSPEAK_PERSIST_IMPORTED_DOCUMENT=true`를 함께 주면 테스트 bundle의 production repository에 문서를 남겨 수동 화면 QA에 사용할 수 있다. 네이티브 document picker의 탭 동작 자체는 수동으로 확인한다.
+
+```bash
+MARKSPEAK_EXTERNAL_MARKDOWN_BASE64="$(base64 < /absolute/path/to/document.md | tr -d '\n')"
+flutter test --no-pub \
+  integration_test/external_markdown_import_test.dart \
+  -d <simulator-udid> \
+  --dart-define="MARKSPEAK_EXTERNAL_MARKDOWN_BASE64=$MARKSPEAK_EXTERNAL_MARKDOWN_BASE64"
+```
+
 ## 실제 기기에서 남은 TTS 검증
 
 릴리스 후보 실제 기기에서만 다음 opt-in 스모크를 완료 근거로 사용한다. 테스트는 플랫폼이 광고한 비네트워크 음성을 locale별로 명시 선택하고, fixed utterance의 started/completed 순서, progress 범위, 실패 시 1회만 재시도하는 정책과 stop의 단일 cancelled terminal을 검사한다. callback 성공은 소리가 실제로 들렸다는 증거가 아니므로 가청 확인도 함께 수행한다.
