@@ -1,12 +1,21 @@
 # 07. 개발 진행 현황
 
-> 기준일: 2026-07-19 (Asia/Seoul)
+> 기준일: 2026-07-21 (Asia/Seoul)
 >
 > 전체 상태: MVP 기능 코드는 구현됐고, 출시 안정화와 실제 기기 검증은 진행 중이다.
 
 이 문서는 현재 구현과 검증 근거를 기록하는 시점형 스냅샷이다. 제품 목표와 완료 조건은 [제품 요구사항](01-requirements.md), [아키텍처](02-architecture.md), [개발 및 검증](03-development-and-validation.md), [릴리스 자동화](04-release-automation.md), [구현 계획](05-implementation-plan.md), [리스크 및 결정](06-risks-and-decisions.md)을 기준으로 한다.
 
 ## 1. 요약
+
+### 2026-07-21 후속 체크포인트
+
+| 항목 | 현재 상태 |
+| --- | --- |
+| 최근 완료 구현 | 외부 Markdown Simulator 스모크가 특정 `README.md` 제목을 전제해 문서의 “임의 파일” 계약과 어긋나던 문제를 수정했다. 전달되지 않은 입력과 명시적으로 전달된 0바이트 Markdown을 구분하고, 가져온 본문 전체와 외부 원본 bytes 보존을 비교한다. |
+| 자동 검증 기준선 | Dart 64개 파일 format, analyze, unit/widget 166개와 Android debug AAB가 통과했다. iPhone 17 Pro Simulator에서 기존 fixture 제목과 무관한 한국어 Markdown 및 0바이트 Markdown이 production file selector adapter·SQLite·내부 복사·AST compile·삭제를 통과했고 외부 원본을 보존했다. |
+| 출시 상태 | 실제 Android/iPhone이 연결되지 않아 실제 기기 TTS·가청·오프라인·접근성·장시간 QA는 실행하지 못했다. 출시 불가 판정을 유지한다. |
+| 다음 실행 작업 | Android/iPhone 실제 기기를 연결해 platform TTS smoke와 cold-start·접근성·interruption을 검증한다. |
 
 ### 2026-07-19 후속 체크포인트
 
@@ -38,7 +47,7 @@
 - Android release candidate의 process-cold Activity 표시 `TotalTime`을 기본 5회 측정해 median·최악값을 기록하는 도구를 추가했다. debug·미설치·비정상 timing은 실패시키고 Emulator와 실제 기기 근거를 구분한다. 이 값은 문서 목록 준비 완료가 아니므로 NFR-001 실제 기기 QA를 대체하지 않는다.
 - 빈/채워진 문서 목록, reader light/dark, 설정과 개인정보 화면은 Flutter의 label·Android/iOS tap target·text contrast 지침을 통과하며 200% 글자 핵심 흐름도 자동 검증한다.
 - Android Emulator와 iOS Simulator import 통합 테스트 1개가 외부 원본 파일 import, 앱 내부 복사와 SQLite, production preferences adapter의 코드 읽기 정책, AST 발화, fake TTS 진행 저장, 앱 트리 폐기와 DB 재개방 뒤 설정·다음 구간 복원, 완료와 앱 내부 복사 삭제를 한 흐름으로 검증한다. 테스트 전 설정은 종료 시 원복하며, 실제 OS 프로세스 종료·재실행은 실제 기기 gate로 유지한다.
-- opt-in 외부 Markdown 스모크는 임의 파일의 실제 바이트를 Simulator 내부에 쓰고 production `FileSelectorDocumentPicker` adapter·SQLite·내부 복사·AST compiler·삭제를 통과시킨다. 프로젝트 `README.md` 13,201바이트를 iPhone 17 Pro Simulator에서 113개 발화 구간으로 컴파일했고, 일반 앱 화면 표시와 진행 위치 `segment_index=4` 저장을 확인했다. 네이티브 document picker 탭 자체는 수동 경계로 유지한다.
+- opt-in 외부 Markdown 스모크는 임의 파일의 실제 바이트를 Simulator 내부에 쓰고 production `FileSelectorDocumentPicker` adapter·SQLite·내부 복사·AST compiler·삭제를 통과시킨다. 본문을 특정 제목에 묶지 않고 명시적인 0바이트 입력도 실행한다. 프로젝트 `README.md` 13,201바이트를 iPhone 17 Pro Simulator에서 113개 발화 구간으로 컴파일했고, 일반 앱 화면 표시와 진행 위치 `segment_index=4` 저장을 확인했다. 네이티브 document picker 탭 자체는 수동 경계로 유지한다.
 - opt-in platform TTS smoke는 설치된 비네트워크 한국어·영어 voice, 완료 callback과 stop 취소 불변식을 실제 adapter로 검사한다. iOS Simulator의 2개 callback 테스트는 통과했지만 실제 기기·가청 출력 근거는 아니며, Android AVD의 한국어 Google TTS 서비스 오류도 숨기지 않고 검출한다.
 - Android `TextToSpeech`의 음성 데이터·network·output·service·synthesis·invalid request 숫자 오류는 app-owned code로 정규화한다. 알 수 없는 callback은 `platform_speech_error`로 축소하고, UI에는 plugin 원문 대신 복구 행동을 안내한다.
 - 설정 또는 stop 실패로 기존 발화 종료가 불확실하면 `PlaybackSession`이 준비 상태를 해제해 재생·이전·다음 명령과 UI 제어를 차단한다. 새 `open()`에서 stop과 설정이 모두 성공해야 복구하며, 플랫폼 정리 실패에도 app-owned stream을 닫는다.
@@ -251,6 +260,18 @@
 - 설정 적용 중 reader를 벗어나면 폐기된 화면 상태를 갱신하지 않고 작업 결과를 취소로 처리한다.
 
 ## 5. 검증 기록
+
+### 2026-07-21 외부 Markdown 스모크 일반화
+
+| 검증 | 결과 |
+| --- | --- |
+| 문서·테스트 계약 대조 | 문서는 임의 Markdown을 지원한다고 설명했지만 테스트가 `# MarkSpeak 개발 가이드` 제목과 첫 heading을 요구해 다른 문서를 거부하던 불일치 확인 |
+| 임의 본문 iOS Simulator 통합 | `# 다른 문서` 한국어 입력이 production picker adapter·SQLite repository·내부 복사·AST compile·삭제를 통과하고 외부 원본 bytes를 보존함 |
+| 빈 본문 iOS Simulator 통합 | compile-time 입력 누락 sentinel과 빈 base64를 구분해 0바이트 Markdown 가져오기·열기·compile·삭제 및 외부 원본 보존 통과 |
+| `dart format --output=none --set-exit-if-changed .` | 64개 Dart 파일, 변경 0건 |
+| `flutter analyze` | 문제 0건 |
+| `flutter test` | 166개 테스트 통과 |
+| `flutter build appbundle --debug` | `app-debug.aab` 생성 성공 |
 
 ### 2026-07-19 TTS callback 경합 수정
 

@@ -38,7 +38,7 @@ iOS Release/Profile은 store build에서만 `APPLE_TEAM_ID`, Apple Distribution 
 
 ## 실제 Markdown 파일 Simulator 스모크
 
-임의의 Markdown 파일을 base64 compile-time 입력으로 Simulator 내부에 쓰고, production `FileSelectorDocumentPicker` adapter, SQLite repository, 내부 복사, Markdown compiler, 삭제와 외부 원본 보존까지 검증한다. `MARKSPEAK_PERSIST_IMPORTED_DOCUMENT=true`를 함께 주면 테스트 bundle의 production repository에 문서를 남겨 수동 화면 QA에 사용할 수 있다. 네이티브 document picker의 탭 동작 자체는 수동으로 확인한다.
+임의의 Markdown 파일을 base64 compile-time 입력으로 Simulator 내부에 쓰고, production `FileSelectorDocumentPicker` adapter, SQLite repository, 내부 복사, Markdown compiler, 삭제와 외부 원본 보존까지 검증한다. 입력 본문을 특정 제목이나 fixture에 묶지 않으며 빈 Markdown도 가져오기 계약에 포함한다. `MARKSPEAK_PERSIST_IMPORTED_DOCUMENT=true`를 함께 주면 테스트 bundle의 production repository에 문서를 남겨 수동 화면 QA에 사용할 수 있다. 네이티브 document picker의 탭 동작 자체는 수동으로 확인한다.
 
 ```bash
 MARKSPEAK_EXTERNAL_MARKDOWN_BASE64="$(base64 < /absolute/path/to/document.md | tr -d '\n')"

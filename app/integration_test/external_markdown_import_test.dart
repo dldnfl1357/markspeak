@@ -13,12 +13,16 @@ import 'package:markdown_voice/features/reader/domain/markdown_speech_compiler.d
 import 'package:markdown_voice/features/reader/domain/speech_segment.dart';
 import 'package:path/path.dart' as p;
 
+const _missingEncodedMarkdown = '__MARKSPEAK_EXTERNAL_MARKDOWN_UNSET__';
 const _encodedMarkdown = String.fromEnvironment(
   'MARKSPEAK_EXTERNAL_MARKDOWN_BASE64',
+  defaultValue: _missingEncodedMarkdown,
 );
 const _persistImportedDocument = bool.fromEnvironment(
   'MARKSPEAK_PERSIST_IMPORTED_DOCUMENT',
 );
+
+bool get _hasExternalMarkdown => _encodedMarkdown != _missingEncodedMarkdown;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +30,8 @@ void main() {
   testWidgets(
     'imports and compiles an externally supplied Markdown document',
     (_) async {
+      final sourceBytes = base64Decode(_encodedMarkdown);
+      final sourceMarkdown = utf8.decode(sourceBytes);
       final sourceRoot = await Directory.systemTemp.createTemp(
         'markspeak-external-source-',
       );
@@ -33,10 +39,7 @@ void main() {
         'markspeak-external-app-',
       );
       final sourceFile = File(p.join(sourceRoot.path, 'README.md'));
-      await sourceFile.writeAsBytes(
-        base64Decode(_encodedMarkdown),
-        flush: true,
-      );
+      await sourceFile.writeAsBytes(sourceBytes, flush: true);
 
       final database = await DocumentDatabase.open(
         path: p.join(applicationRoot.path, 'markspeak.sqlite3'),
@@ -68,34 +71,34 @@ void main() {
       expect(imported.document.sizeBytes, await sourceFile.length());
 
       final opened = await repository.openDocument(imported.document.id);
-      expect(opened.markdown, contains('# MarkSpeak 개발 가이드'));
+      expect(opened.markdown, sourceMarkdown);
       final segments = await const AstMarkdownSpeechCompiler().compile(
         opened.markdown,
         const SpeechCompilationOptions(),
       );
-      expect(segments, isNotEmpty);
-      expect(segments.first.kind, SpeechSegmentKind.heading);
-      expect(segments.first.text, 'MarkSpeak 개발 가이드');
+      expect(
+        segments.every((segment) => segment.text.trim().isNotEmpty),
+        isTrue,
+      );
 
       await repository.deleteDocument(imported.document.id);
       expect(await repository.listDocuments(), isEmpty);
       expect(await sourceFile.exists(), isTrue);
-      expect(await sourceFile.readAsBytes(), base64Decode(_encodedMarkdown));
+      expect(await sourceFile.readAsBytes(), sourceBytes);
     },
-    skip: _encodedMarkdown.isEmpty,
+    skip: !_hasExternalMarkdown,
   );
 
   testWidgets(
     'leaves the supplied Markdown in the production app repository',
     (_) async {
+      final sourceBytes = base64Decode(_encodedMarkdown);
+      final sourceMarkdown = utf8.decode(sourceBytes);
       final sourceRoot = await Directory.systemTemp.createTemp(
         'markspeak-persistent-source-',
       );
       final sourceFile = File(p.join(sourceRoot.path, 'README.md'));
-      await sourceFile.writeAsBytes(
-        base64Decode(_encodedMarkdown),
-        flush: true,
-      );
+      await sourceFile.writeAsBytes(sourceBytes, flush: true);
       final repository =
           await LocalDocumentRepository.inApplicationSupportDirectory();
       addTearDown(() async {
@@ -113,9 +116,9 @@ void main() {
       expect(imported, isNotNull);
       expect(imported!.document.displayName, 'README.md');
       final opened = await repository.openDocument(imported.document.id);
-      expect(opened.markdown, contains('# MarkSpeak 개발 가이드'));
+      expect(opened.markdown, sourceMarkdown);
       expect(await sourceFile.exists(), isTrue);
     },
-    skip: _encodedMarkdown.isEmpty || !_persistImportedDocument,
+    skip: !_hasExternalMarkdown || !_persistImportedDocument,
   );
 }
